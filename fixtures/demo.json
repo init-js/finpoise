@@ -1,0 +1,40 @@
+{
+  "portfolio": {
+    "id": "demo", "name": "Synthetic portfolio", "reporting_currency": "CAD",
+    "accounts": [
+      {"id":"a1","name":"Investment account","provider":"Example Brokerage A"},
+      {"id":"a2","name":"USD account","provider":"Example Brokerage B"},
+      {"id":"a3","name":"Manual receivable","provider":"Manual"}
+    ],
+    "instruments": [
+      {"ticker":"DEMO-CA","name":"Example Canadian equity fund","currency":"CAD","class":"Equities","method":"quote"},
+      {"ticker":"DEMO-US","name":"Example US equity","currency":"USD","class":"Equities","method":"quote"},
+      {"ticker":"CAD","name":"Canadian cash","currency":"CAD","class":"Liquidities","method":"face_value"},
+      {"ticker":"USD","name":"US dollar cash","currency":"USD","class":"Liquidities","method":"face_value"},
+      {"ticker":"DEMO-LOAN","name":"Example private receivable","currency":"CAD","class":"Fixed Income","method":"face_value"}
+    ]
+  },
+  "holdings": {
+    "observed_on":"2025-01-05","source":"Synthetic fixture",
+    "positions":[
+      {"account_id":"a1","ticker":"DEMO-CA","quantity":"100"},
+      {"account_id":"a1","ticker":"CAD","quantity":"1000"},
+      {"account_id":"a2","ticker":"DEMO-US","quantity":"10"},
+      {"account_id":"a2","ticker":"USD","quantity":"500"},
+      {"account_id":"a3","ticker":"DEMO-LOAN","quantity":"2500"}
+    ]
+  },
+  "market": {
+    "prices":[
+      {"id":"ca-old","ticker":"DEMO-CA","currency":"CAD","observed_on":"2025-01-02","source":"Example Brokerage B","price":"29.95"},
+      {"id":"ca","ticker":"DEMO-CA","currency":"CAD","observed_on":"2025-01-03","source":"Example Brokerage A","price":"30.00"},
+      {"id":"us","ticker":"DEMO-US","currency":"USD","observed_on":"2025-01-03","source":"Example Brokerage B","price":"200.00"},
+      {"id":"future","ticker":"DEMO-US","currency":"USD","observed_on":"2025-01-06","source":"Example Brokerage B","price":"999.00"}
+    ],
+    "rates":[
+      {"id":"fx","from":"USD","to":"CAD","observed_on":"2025-01-03","source":"Synthetic FX fixture (not a real Bank of Canada rate)","rate":"1.40"},
+      {"id":"future-fx","from":"USD","to":"CAD","observed_on":"2025-01-06","source":"Synthetic FX fixture","rate":"9.00"}
+    ]
+  },
+  "valuation_on":"2025-01-05"
+}

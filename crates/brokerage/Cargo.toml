@@ -1,0 +1,8 @@
+[package]
+name = "finpoise-brokerage"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+finpoise-finance.workspace = true
+thiserror.workspace = true

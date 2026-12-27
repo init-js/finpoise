@@ -1,0 +1,7 @@
+{
+  "[css][html][typescript][json][svelte]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode",
+    "editor.formatOnSave": true
+  },
+  "prettier.documentSelectors": ["**/*.svelte"]
+}
