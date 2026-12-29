@@ -8,20 +8,30 @@ use axum::{
 use finpoise_brokerage::{FixtureProvider, HoldingsProvider};
 use finpoise_web::{
     demo,
-    inventory::{Edit, Inventory, View},
+    inventory::{Edit, View},
+    storage::{Error, Store},
 };
 use serde::Deserialize;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use tower_http::services::ServeDir;
 
-use std::collections::HashMap;
 use uuid::Uuid;
 
-struct Inventories {
-    seed: finpoise_web::Demo,
-    users: Mutex<HashMap<Uuid, Inventory>>,
+type Shared = Arc<Store>;
+fn storage_error(error: Error) -> (StatusCode, String) {
+    let status = match error {
+        Error::Missing => StatusCode::NOT_FOUND,
+        Error::Conflict => StatusCode::CONFLICT,
+        Error::Edit(_) => StatusCode::UNPROCESSABLE_ENTITY,
+        _ => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Inventory unavailable.".into(),
+            )
+        }
+    };
+    (status, error.to_string())
 }
-type Shared = Arc<Inventories>;
 type Response = Result<Json<View>, (StatusCode, String)>;
 
 #[derive(Deserialize)]
@@ -34,14 +44,10 @@ async fn valuation(
     Extension(id): Extension<Uuid>,
     Query(q): Query<Selection>,
 ) -> Response {
-    data.users
-        .lock()
-        .unwrap()
-        .entry(id)
-        .or_insert_with(|| Inventory::new(data.seed.clone()))
-        .view(q.index)
+    data.view(id, q.index)
+        .await
         .map(Json)
-        .map_err(|e| (StatusCode::NOT_FOUND, e))
+        .map_err(storage_error)
 }
 
 async fn edit(
@@ -49,14 +55,7 @@ async fn edit(
     Extension(id): Extension<Uuid>,
     Json(change): Json<Edit>,
 ) -> Response {
-    data.users
-        .lock()
-        .unwrap()
-        .entry(id)
-        .or_insert_with(|| Inventory::new(data.seed.clone()))
-        .edit(change)
-        .map(Json)
-        .map_err(|e| (StatusCode::UNPROCESSABLE_ENTITY, e))
+    data.edit(id, change).await.map(Json).map_err(storage_error)
 }
 
 fn expiry_settings() -> Result<(auth::ExpiryPolicy, std::time::Duration), Box<dyn std::error::Error>>
@@ -113,12 +112,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let auth = auth::Auth::open(config, store).await?;
     let (browser, sessions) = auth.lock().await.sessions();
+    let key_path = std::env::var_os("FINPOISE_MASTER_KEY_FILE")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| profiles.join("portfolio.key"));
+    let inventory = Store::open(profiles, key_path, seed).await?;
     let app = Router::new()
         .route("/api/valuation", get(valuation).post(edit))
-        .with_state(Arc::new(Inventories {
-            seed,
-            users: Mutex::default(),
-        }))
+        .with_state(Arc::new(inventory))
         .route_layer(axum::middleware::from_fn_with_state(
             (browser, sessions.clone()),
             auth::require,
@@ -159,10 +159,7 @@ mod tests {
 
     #[tokio::test]
     async fn inventory_edits_are_scoped_to_the_authenticated_user() {
-        let data = Arc::new(Inventories {
-            seed: demo().unwrap(),
-            users: Mutex::default(),
-        });
+        let data = Arc::new(Store::memory(demo().unwrap()).unwrap());
         let first = Uuid::from_u128(1);
         let second = Uuid::from_u128(2);
         let change = serde_json::from_value(serde_json::json!({

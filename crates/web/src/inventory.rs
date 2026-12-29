@@ -1,4 +1,4 @@
-//! Synthetic, process-local inventory. Snapshot indices are stable and append-only.
+//! Synthetic, fixture-based inventory. Snapshot indices are stable and append-only.
 use crate::Demo;
 use chrono::NaiveDate;
 use finpoise_finance::{
@@ -8,8 +8,8 @@ use finpoise_market::ObservationBook;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone)]
-struct Snapshot {
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct Snapshot {
     portfolio: Portfolio,
     holdings: HoldingsSnapshot,
 }
@@ -79,6 +79,25 @@ impl Inventory {
             revision: 0,
             next_account: 1,
         }
+    }
+
+    /// Open one persisted snapshot for editing. The shared revision keeps new
+    /// account IDs unique even when a user edits an older snapshot.
+    pub(crate) fn from_snapshot(
+        snapshot: Snapshot,
+        market: ObservationBook,
+        revision: u32,
+    ) -> Self {
+        Self {
+            snapshots: vec![snapshot],
+            market,
+            revision: revision.into(),
+            next_account: revision as usize + 1,
+        }
+    }
+
+    pub(crate) fn into_snapshot(mut self, index: usize) -> (Snapshot, ObservationBook) {
+        (self.snapshots.remove(index), self.market)
     }
 
     fn value(&self, s: &Snapshot) -> Result<Valuation, String> {

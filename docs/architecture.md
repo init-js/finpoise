@@ -19,7 +19,7 @@ The following requirements are established by our discussion:
 - Rust Cargo workspace, with a small number of functionally cohesive crates. Use modules for internal decomposition.
 - Reusable libraries and independently usable binaries, plus a graphical web interface.
 - Explicit, mockable interfaces for external systems and interchangeable implementations; pure functions for deterministic financial computations.
-- In-memory application state with authenticated encrypted file persistence for private data. No database server is required.
+- Private snapshots stored in SQLite with application-level authenticated encryption. No database server is required.
 - On-demand acquisition of market and brokerage data; no unattended brokerage refresh is needed initially.
 - First-class timestamped observations and reproducible valuation records; accumulate observations on refresh, without requiring historical market backfill initially.
 - Every valuation input has identifiable source provenance; differing valid quotes do not require reconciliation or averaging.
@@ -211,23 +211,15 @@ Keep authentication and authorization outside financial algorithms. Resolve acce
 
 Brokerage connections and their credentials may span different accounts and portfolios. Keep connection permissions explicit; do not infer that a member of one portfolio may use every shared connection or see unrelated accounts. Detailed sharing and revocation can be deferred, with one authorized manager per portfolio in the first secure implementation.
 
-### Authentication vs unlocking
+### Authentication and encryption keys
 
-Authentication identifies the user. Unlocking provides access to cryptographic key material. They are distinct operations.
+Passkeys authenticate users. The server authorizes each operation and performs financial calculations in Rust. Registering or removing a passkey leaves the user's encryption keys unchanged.
 
-- A master passphrase (the application's independent unlock password) is a practical first mechanism using an established password-based encryption format.
-- Passkeys or federated identity (OIDC) are candidates for login. An ordinary passkey signature, OAuth token, one-time code, or OIDC identity is not a stable vault decryption key.
-- A future compatible WebAuthn PRF unlock can derive key-encryption material from a credential-specific PRF output; use envelope encryption to wrap keys. Validate browser/authenticator support and protocol details first.
-- A random recovery key or recovery passphrase must be designed before relying on passkey-only unlocking.
-- Portfolio-specific data encryption keys and independently wrapped copies permit future sharing without sharing user passwords. Revocation may require key rotation. Brokerage connection secrets may need their own encryption scope.
-
-Use established cryptography and libraries; do not invent encryption algorithms. The exact envelope, key management and recovery formats are open implementation decisions.
+Use envelope encryption with a random data key per user. Store wrapped keys in SQLite with their key IDs and master key IDs. A replaceable `KeyProvider` protects the master key outside the database, initially in a protected local file. Master key rotation rewraps user keys without rewriting snapshots. Test key recovery alongside database restoration before storing real portfolios.
 
 ### Runtime and persistence
 
-Server starts locked. On-demand access after authentication and unlocking loads the relevant private state into memory. Authenticated requests can reuse that unlocked state until explicit locking or inactivity expiry. A completed HTTP request does not erase shared state.
-
-Coordinate active operations and jobs on lock, deny new access, persist committed changes atomically, release unlocked state and zeroize key material where practical. Dropping Rust objects is not a guarantee that all plaintext is erased from RAM. The running server remains trusted; this is not a zero-knowledge system.
+Fail closed if the required key is unavailable. Release plaintext and key material promptly and zeroize keys where practical. The running server is trusted with decrypted data.
 
 - Encrypt sensitive state and credentials at rest; never create plaintext temporary files.
 - Keep protected application data outside the source tree; source, schemas and synthetic fixtures only belong in Git.
@@ -243,12 +235,30 @@ financial-poise/
   config/
   identity/             # Protected non-vault authentication metadata
   market/               # Public reference data
-  portfolios/<id>/      # Encrypted portfolio documents, key envelopes
+  portfolio.sqlite3     # Encrypted snapshots and wrapped user keys
   connections/<id>/     # Separately protected brokerage credentials
   backups/              # Encrypted copies
 ```
 
-Possible initial persistence: Serde + JSON with age passphrase encryption. Confirm the format and library choices before implementing it. Keep a mockable state store contract that can be backed by memory, encrypted files or a future database. When a web server is running, prefer one authoritative state manager/writer over independent CLI and server modifications.
+### Snapshot storage
+
+An async record store handles opaque portfolio data. A separate public market archive is planned. The prototype embeds the filtered fixture observations in each encrypted document to preserve historical values. Start with SQLite, using in-memory databases for isolated tests and temporary files for restart and migration tests.
+
+Serialize each snapshot as one versioned JSON document with Serde. Encrypt it on the server before writing a SQLite BLOB. Keep holdings, pool earmarks and references to immutable market observations inside the document. Use revision checks for concurrent edits.
+
+Keep the algorithm identifier explicit in the record format. The Rust enum has one supported variant.
+
+```rust
+enum EncryptionAlgorithm {
+    Aes256Gcm,
+}
+```
+
+Reject unsupported identifiers. Use an established AES-256-GCM library with a full 128-bit tag. Store the 96-bit nonce alongside the ciphertext and tag. Each encryption draws a fresh random nonce via OpenSSL. SQLite rejects duplicate nonces among current records under a key. The demo limits successful snapshot revisions to fewer than 2²⁴ per owner. Random nonces provide probabilistic uniqueness. Before real deployment, account for all encryption attempts across workers, retries and restored backups, and implement data-key rollover.
+
+Authenticate the plaintext index as associated data using a stable encoding of the format version, algorithm, owner ID, snapshot ID, snapshot date, creation time, status, revision and data key ID. Index listings remain unverified until decryption. Verify the tag before using the document. A change to authenticated metadata requires fresh encryption with a new nonce.
+
+Reserve `age` for possible portable encrypted exports.
 
 ### Interactive brokerage authentication
 
@@ -329,7 +339,7 @@ Recommended scope:
 6. Add authenticated user/portfolio access and encrypted persistent state before importing real financial data or exposing the service remotely.
 7. Prioritize Wealthsimple and Qtrade read-only holdings imports, including reported prices/NAVs where available, then authorized on-demand automated acquisition. Independent quote adapters are optional fallback implementations after coverage testing.
 
-The fixture-only dashboard can be developed without implementing authentication and vault unlocking first, provided it binds to localhost and contains only synthetic data. Real financial usage requires the security boundary above. Real brokerage credentials are not needed for the initial fixture/import milestone. Authenticated live acquisition is a follow-up within the inventory/valuation work, dependent on verified provider access.
+The fixture-only dashboard can be developed without implementing authentication and encrypted storage first, provided it binds to localhost and contains only synthetic data. Real financial usage requires the security boundary above. Real brokerage credentials are not needed for the initial fixture/import milestone. Authenticated live acquisition is a follow-up within the inventory/valuation work, dependent on verified provider access.
 
 ### Proposed technical defaults
 
@@ -338,7 +348,7 @@ The fixture-only dashboard can be developed without implementing authentication 
 | Rust server | Axum + Tokio | Proposed |
 | Frontend | Svelte + TypeScript + Vite, compiled assets served by Axum; ECharts candidate | TypeScript accepted; framework proposed |
 | Application hosting | Local development, then self-hosted on Linux (e.g. stoic), private HTTPS/Tailscale access | Proposed |
-| Storage | In-memory + serialized encrypted files; public market cache separate | Design agreed, implementation open |
+| Storage | SQLite with AES-256-GCM snapshot BLOBs and a separate public market cache | Synthetic snapshots implemented |
 | Financial primitives | rust_decimal for financial arithmetic; f64 for suitable numerical algorithms; explicit currency and timestamps | Proposed implementation |
 | Base reporting currency | CAD, configurable per portfolio | CAD agreed; configurability proposed |
 | First data input | Dated triples (account_id, ticker, quantity), manual balances and synthetic fixtures | Agreed shape; wire format proposed |
@@ -346,7 +356,7 @@ The fixture-only dashboard can be developed without implementing authentication 
 | Prices | Brokerage-reported prices/NAVs first; explicit source and timestamp; manual/fake provider | Source provenance agreed; independent providers deferred |
 | Brokerage priorities | Wealthsimple and Qtrade Direct Investing | Agreed |
 | Historical market backfill | Defer; preserve observations made through refresh | Agreed |
-| Authentication | Initial passphrase unlock plus authenticated session; OIDC/passkeys later if desired | Proposed |
+| Authentication | WebAuthn passkeys and server-managed sessions | Implemented |
 
 A small REST-style API might include portfolio listing, holdings, valuations and refresh actions. Exact paths and wire schemas should be established alongside working code. All financial calculations remain in Rust; the frontend displays results.
 
@@ -372,7 +382,7 @@ Open choices before or during implementation:
 1. **Frontend stack:** TypeScript is accepted; Svelte + Vite and ECharts are proposed defaults with Axum/Tokio. React is also possible; no separate production Node.js server is required.
 2. **Initial data:** obtain a sanitized spreadsheet or seed CSV with triples and the account/ticker registry structure. Preserve representative fractional quantities, balances and categories. The full real spreadsheet must remain outside Git.
 3. **Brokerage acquisition:** verify the exact formats and available read-only access for Wealthsimple and Qtrade; initially prefer exports, then automate on demand where permitted. Independent market-provider selection can wait; choose and verify fallback providers only when needed.
-4. **Deployment/security:** local synthetic prototype first. Before importing real data or remote access, choose a vetted authenticated session and encrypted-file implementation. Decide whether deployment is on the user's self-hosted Linux machine or elsewhere; no public exposure by default.
+4. **Deployment/security:** local synthetic prototype first. Before importing real data or remote access, review session security, key management and encrypted persistence. Decide whether deployment is on the user's self-hosted Linux machine or elsewhere; no public exposure by default.
 5. **Quote selection:** implement deterministic tie-break behavior, unknown/stale observations and source preferences, making provenance visible. No requirement for prices from multiple sources to agree.
 6. **Numeric representation:** establish Decimal precision, wire encoding and rounding conventions; f64 for appropriate non-accounting algorithms remains a proposed default.
 

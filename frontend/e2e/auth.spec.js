@@ -72,7 +72,7 @@ test("passkeys, confirmation and revocation work across workers", async ({
   authenticator,
   request,
 }) => {
-  // Split consecutive ceremony steps across processes. Inventory is process-local.
+  // Split consecutive ceremony steps across processes.
   let next = 0;
   // Proxy the original request without turning it into a cross-origin browser fetch.
   await page.route("**/api/auth", async (route) => {
@@ -114,7 +114,13 @@ test("passkeys, confirmation and revocation work across workers", async ({
   ).toBeVisible();
   const status = async (origin) =>
     (await request.get(origin + "/api/valuation", { headers })).status();
-  expect(await status(app.secondary)).toBe(200);
+  const saved = await request.get(app.secondary + "/api/valuation", {
+    headers,
+  });
+  expect(saved.status()).toBe(200);
+  expect((await saved.json()).portfolio.accounts).toContainEqual(
+    expect.objectContaining({ name: "Synthetic savings" }),
+  );
   await click(page, "Sign out");
   await expect(
     page.getByRole("button", { name: "Sign in with a passkey" }),

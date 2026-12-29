@@ -72,7 +72,7 @@ Set these environment variables to positive whole seconds. Changes affect newly 
 | FINPOISE_CONFIRMATION_SECONDS | 600 |
 | FINPOISE_CLEANUP_SECONDS | 300 |
 
-Workers on one host can share the same local profile directory and browser origin behind a proxy. Keep the same policy across workers. SQLite in `auth.sqlite3` checks fixed deadlines using its wall clock and consumes codes and challenges atomically. Session tokens are stored as fingerprints. Each worker deletes expired database records at startup and every five minutes by default, even without traffic. Expired records are rejected immediately and do not count toward pending request limits. Demo outbox files are separate and remain on disk. Protect the directory as sensitive server-only data. SQLite, user records and demo messages are unencrypted. Never serve these files to the browser or commit them. Keep the database on local disk. This setup does not share authentication across hosts. Inventory still lives in each process.
+Workers on one host can share the same local profile directory and browser origin behind a proxy. Keep the same policy across workers. SQLite in `auth.sqlite3` checks fixed deadlines using its wall clock and consumes codes and challenges atomically. Session tokens are stored as fingerprints. Each worker deletes expired database records at startup and every five minutes by default, even without traffic. Expired records are rejected immediately and do not count toward pending request limits. Demo outbox files are separate and remain on disk. Protect the directory as sensitive server-only data. The authentication database, user records and demo messages are unencrypted. Never serve these files to the browser or commit them. Keep the database on local disk. This setup does not share authentication across hosts. Workers must also share the same portfolio database and master key.
 
 ### Signing keys
 
@@ -84,13 +84,23 @@ New sessions use HS256 JWTs containing a random session identifier and expiratio
 
 A valid signature also requires an active session fingerprint for immediate revocation. The switch from bearer headers to cookies requires signing in again. Upgrade all workers together because older versions cannot validate the new format.
 
+## Local portfolio storage
+
+The server creates `portfolio.sqlite3` under `FINPOISE_PROFILE_DIR` (default `~/.local/state/finpoise`). Each user has a random data key wrapped by a master key. Each snapshot is a separate AES-256-GCM encrypted document containing the accounts, holdings and exact fixture market observations. The index exposes the owner UUID, snapshot number, dates, draft status, revision and format/key identifiers. Opening a snapshot authenticates its index entry. Encryption cannot detect deletion or rollback of an entire valid database.
+
+On Unix, first startup creates a random 32-byte `portfolio.key` with mode 0600 in the profile directory. Set `FINPOISE_MASTER_KEY_FILE` to a path in a separate protected directory before first startup to isolate it from database backups. Protect the entire profile directory. Anyone who obtains both the master key and database can read the snapshots. Never commit either file. On non-Unix hosts provision the key file yourself with restrictive access controls.
+
+**Backup and restore**. Stop all workers before copying the profile, including the user records that map passkeys to owner UUIDs. Keep the matching master key in separate secure storage. Exclude the default key file from the database backup. Restore the profile and matching key before starting any worker. A missing or incorrect key blocks startup against an existing database. Losing the key permanently loses access to the snapshots.
+
+The Rust maintenance method `Store::rotate_master_key` takes a new, unused key path and rewraps user keys transactionally. Run offline, switch every worker to the new key path after success and keep prior keys for historical backups. There is no rotation CLI yet.
+
 ## Inventory editor
 
 Open **Inventory** to add an account, then add holdings from the synthetic instrument list. Manual entry works for any account, including an unconnected brokerage. The institution is optional. For an account receivable, add the private receivable instrument and enter its outstanding CAD balance. Edit the quantity or balance to update the valuation, or remove the holding.
 
 **New snapshot** copies all accounts and holdings from the latest snapshot. Choose the same date or a later one. The snapshot number distinguishes multiple samples on a single day. The selector opens any snapshot for independent editing. Reloading opens the latest. Only the initial fixture's applicable prices and FX are available, so copies retain their original market inputs and observation dates.
 
-The loopback server shares each in-memory inventory only across sessions of the same user. Refresh before retrying a stale edit. Restarting the server resets the demo. Use synthetic values only. To run on a different port, use `FINPOISE_PORT=3301 cargo run -p finpoise-web`.
+Each profile starts with the synthetic fixture. Edits survive restarts and are shared across workers. Refresh before retrying a stale edit. Use synthetic values only. To run on a different port, use `FINPOISE_PORT=3301 cargo run -p finpoise-web`.
 
 ## First synthetic case
 
@@ -98,4 +108,4 @@ The fixed Sunday valuation uses Friday quotes and synthetic FX. It totals CAD 10
 
 Use the Allocation menu to group the portfolio by asset class, account, provider, instrument or native currency. Rust calculates each subtotal in CAD. The bar shows positive subtotals, and the list flags unpriced holdings. The account filter applies only to the holdings table.
 
-Tests cover a fixed valuation, missing quotes, source ordering and generated conservation/permutation invariants. The crate boundary and price selection tie-breaker (date, source, ID, value) are provisional. Initial date precision is daily, with no source retrieval timestamp yet. Financial persistence, live data and file import are not implemented. Never use this prototype for actual financial data.
+Tests cover a fixed valuation, missing quotes, source ordering and generated conservation/permutation invariants. The crate boundary and price selection tie-breaker (date, source, ID, value) are provisional. Initial date precision is daily, with no source retrieval timestamp yet. Live data and file import are not implemented. Never use this prototype for actual financial data.

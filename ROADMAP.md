@@ -1,6 +1,6 @@
 # Finpoise roadmap
 
-Finpoise runs on localhost with synthetic portfolios. Inventory edits reset on restart. Keep real financial data out until authentication, portfolio authorization and encrypted persistence are in place and tested.
+Finpoise runs on localhost with synthetic portfolios. Encrypted inventory edits survive restarts. Keep real financial data out until authentication, portfolio authorization and encrypted persistence are in place and tested.
 
 ## Next up
 
@@ -30,7 +30,8 @@ Finpoise runs on localhost with synthetic portfolios. Inventory edits reset on r
 ## Before using real portfolios
 
 - [ ] Enforce portfolio and brokerage connection permissions on every read and write.
-- [ ] Persist encrypted accounts, holdings and snapshots with provenance. Test backup, restore and isolation between users.
+- [x] Implement AES-256-GCM snapshot storage and per-user key wrapping. Test nonce handling, metadata tampering, unsupported algorithm IDs and master key rotation.
+- [x] Persist encrypted accounts, holdings and snapshots with provenance. Test backup, restore and isolation between users.
 - [ ] Protect signing keys independently of the database and define account recovery.
 - [ ] Keep a separate synthetic demo and run the Rust and browser regression suites in CI.
 
@@ -46,7 +47,7 @@ Finpoise runs on localhost with synthetic portfolios. Inventory edits reset on r
 
 - [ ] Replace the local test outbox with real email delivery and verification. Clean up expired demo messages.
 - [ ] Evaluate linking Google sign-in to an existing profile with explicit proof of account control.
-- [ ] Plan shared HTTPS access from multiple devices and persistent inventory across workers.
+- [ ] Plan shared HTTPS access from multiple devices.
 - [ ] Revisit the [planner backlog](docs/architecture.md#7-planner-backlog-not-part-of-initial-dashboard).
 
 ## Completed

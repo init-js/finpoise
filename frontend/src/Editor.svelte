@@ -81,9 +81,7 @@
     <div class="heading">
       <div>
         <h2>Inventory · #{inventory.index + 1}</h2>
-        <small
-          >Use synthetic data only. Changes stay in memory until the server
-          restarts.</small
+        <small>Use synthetic data only. Changes are saved on this server.</small
         >
         {#if inventory.index < inventory.dates.length - 1}<small class="warning"
             >Editing a historical snapshot. Later copies stay unchanged.</small
