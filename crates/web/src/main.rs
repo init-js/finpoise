@@ -13,7 +13,7 @@ use finpoise_web::{
 };
 use serde::Deserialize;
 use std::sync::Arc;
-use tower_http::services::ServeDir;
+use tower_http::services::{ServeDir, ServeFile};
 
 use uuid::Uuid;
 
@@ -116,7 +116,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| profiles.join("portfolio.key"));
     let inventory = Store::open(profiles, key_path, seed).await?;
-    let app = Router::new()
+    // Serve the app shell only for known browser routes. Unknown API and asset
+    // requests must still return 404.
+    let mut app = Router::new()
         .route("/api/valuation", get(valuation).post(edit))
         .with_state(Arc::new(inventory))
         .route_layer(axum::middleware::from_fn_with_state(
@@ -127,24 +129,36 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             Router::new()
                 .route("/api/auth", axum::routing::post(auth::handle))
                 .with_state(auth),
-        )
-        .fallback_service(ServeDir::new("frontend/dist"))
-        .layer(axum::middleware::map_response(
-            |mut response: axum::response::Response| async move {
-                let headers = response.headers_mut();
-                headers.insert(
-                    "cache-control",
-                    axum::http::HeaderValue::from_static("no-store"),
-                );
-                headers.insert(
-                    "content-security-policy",
-                    axum::http::HeaderValue::from_static(
-                        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
-                    ),
-                );
-                response
-            },
-        ));
+        );
+    for path in [
+        "/login",
+        "/register",
+        "/inventory",
+        "/profile",
+        "/profile/security",
+        "/snapshots/{number}",
+        "/snapshots/{number}/inventory",
+    ] {
+        app = app.route_service(path, ServeFile::new("frontend/dist/index.html"));
+    }
+    let app =
+        app.fallback_service(ServeDir::new("frontend/dist"))
+            .layer(axum::middleware::map_response(
+                |mut response: axum::response::Response| async move {
+                    let headers = response.headers_mut();
+                    headers.insert(
+                        "cache-control",
+                        axum::http::HeaderValue::from_static("no-store"),
+                    );
+                    headers.insert(
+                        "content-security-policy",
+                        axum::http::HeaderValue::from_static(
+                            "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+                        ),
+                    );
+                    response
+                },
+            ));
     println!("Finpoise synthetic demo: http://localhost:{port}");
     let cleanup = tokio::spawn(sessions.cleanup_loop(cleanup_period));
     let result = axum::serve(listener, app).await;

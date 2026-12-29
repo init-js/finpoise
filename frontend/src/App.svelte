@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { destination, isProfile, isPublic, portfolioRoute } from "./routes";
   import Dashboard from "./Dashboard.svelte";
   import { headers, setProof } from "./session";
 
@@ -36,7 +37,37 @@
     pending = undefined;
   }
 
-  let profile = $state(false);
+  let path = $state(location.pathname);
+  let profile = $derived(isProfile(path));
+  let portfolio = $derived(portfolioRoute(path));
+
+  function navigate(next: string, target?: string, replace = false) {
+    if (replace) history.replaceState({ destination: target }, "", next);
+    else if (location.pathname !== next)
+      history.pushState({ destination: target }, "", next);
+    path = next;
+  }
+
+  function syncRoute() {
+    const current = location.pathname;
+    if (keys && isPublic(current)) navigate(destination(), undefined, true);
+    else if (!keys && !isPublic(current)) navigate("/login", current, true);
+    else path = current;
+    if (!keys && path === "/register" && screen !== "passkey")
+      screen = "signup";
+  }
+
+  function authPage(next: "/login" | "/register") {
+    resetForm();
+    navigate(next, destination());
+    syncRoute();
+  }
+
+  function cancelForm() {
+    if (keys) resetForm();
+    else authPage("/login");
+  }
+
   let busy = $state(false);
   let elapsed = $state(0);
 
@@ -102,10 +133,8 @@
     ready = true;
     addresses = result.emails ?? [];
     keys = result.keys;
-    if (!keys) {
-      if (keys === null && profile) resetForm();
-      profile = false;
-    }
+    if (!keys && profile) resetForm();
+    syncRoute();
   }
 
   async function run(action: string) {
@@ -119,7 +148,7 @@
 
         resetForm();
         keys = null;
-        profile = false;
+        navigate("/login", undefined, true);
       } else if (action === "setup" || action === "add_email") {
         const result = await api(action, { email });
         request = result.request;
@@ -206,7 +235,7 @@
 
   onMount(() => {
     if (location.hostname !== "localhost") {
-      location.replace("http://localhost:" + location.port);
+      location.replace("http://localhost:" + location.port + location.pathname);
       return;
     }
     // Discard any bearer token left behind by the previous client.
@@ -215,8 +244,20 @@
       tabs = new BroadcastChannel("finpoise-session");
       tabs.onmessage = () => location.reload();
     }
+    function pop() {
+      if (busy) {
+        location.reload();
+        return;
+      }
+      resetForm();
+      syncRoute();
+    }
+    window.addEventListener("popstate", pop);
     void run("status");
-    return () => tabs?.close();
+    return () => {
+      window.removeEventListener("popstate", pop);
+      tabs?.close();
+    };
   });
 </script>
 
@@ -271,7 +312,7 @@
         >{wait ? "Resend in " + wait + " s" : "Resend code"}</button
       >
     {/if}
-    <button type="button" class="secondary" disabled={busy} onclick={resetForm}
+    <button type="button" class="secondary" disabled={busy} onclick={cancelForm}
       >Cancel</button
     >
   </form>
@@ -310,10 +351,9 @@
       aria-pressed={profile}
       disabled={busy}
       onclick={() => {
-        profile = !profile;
         resetForm();
-        pending = undefined;
-        error = "";
+        if (profile) navigate(destination());
+        else navigate("/profile", path);
       }}
     >
       <svg
@@ -330,7 +370,19 @@
   {/if}
 </header>
 {#if keys && !profile}
-  <Dashboard />
+  {#if portfolio}
+    {#key portfolio.index}
+      <Dashboard
+        index={portfolio.index}
+        editing={portfolio.editing}
+        {navigate}
+      />
+    {/key}
+  {:else}
+    <main>
+      <p role="alert">Unknown snapshot. <a href="/">Open overview</a></p>
+    </main>
+  {/if}
 {:else}
   <main>
     <section class="access">
@@ -401,14 +453,14 @@
                 screen = "signup";
               }}>Request a new code</button
             >
-            <button class="secondary" onclick={resetForm}
+            <button class="secondary" onclick={cancelForm}
               >Back to sign in</button
             >
           {/if}
         {:else if screen === "signup"}
           <h1>Create an account</h1>
           {@render addressForm()}
-          <button class="secondary" disabled={busy} onclick={resetForm}
+          <button class="secondary" disabled={busy} onclick={cancelForm}
             >Back</button
           >
         {:else}
@@ -420,10 +472,7 @@
           <button
             class="secondary"
             disabled={busy}
-            onclick={() => {
-              resetForm();
-              screen = "signup";
-            }}>Create an account</button
+            onclick={() => authPage("/register")}>Create an account</button
           >
         {/if}
       {:else if !error}Connecting…

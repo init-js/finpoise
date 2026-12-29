@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
+  import { portfolioPath } from "./routes";
   import { authorized } from "./session";
   import Editor from "./Editor.svelte";
   import type { Inventory, Action } from "./inventory";
@@ -43,7 +44,17 @@
     ) ?? [],
   );
   let accounts = $derived(data?.portfolio.accounts ?? []);
-  let editing = $state(false);
+  let {
+    index,
+    editing,
+    navigate,
+  }: {
+    index: number | undefined;
+    editing: boolean;
+    navigate: (path: string) => void;
+  } = $props();
+
+  let active = false;
   let editor = $state<Editor>();
   const palette = ["#416b60", "#a6b9a6", "#c5a381", "#808fbd", "#d5d9d2"];
   let dimension = $state<Dimension>("class");
@@ -85,7 +96,11 @@
   }
 
   onMount(() => {
-    void request();
+    active = true;
+    void request(index);
+    return () => {
+      active = false;
+    };
   });
 </script>
 
@@ -95,7 +110,7 @@
       <p class="eyebrow">Portfolio</p>
       <h1>{data?.portfolio_name ?? "Holdings"}</h1>
     </div>
-    <button onclick={() => request(data?.index)} disabled={loading}
+    <button onclick={() => request(data?.index ?? index)} disabled={loading}
       >{loading ? "Loading…" : "Refresh valuation"}</button
     >
   </div>
@@ -103,11 +118,13 @@
   {#if data}
     <div class="toolbar">
       <nav aria-label="Portfolio views">
-        <button aria-pressed={!editing} onclick={() => (editing = false)}
-          >Overview</button
+        <button
+          aria-pressed={!editing}
+          onclick={() => navigate(portfolioPath(index, false))}>Overview</button
         >
-        <button aria-pressed={editing} onclick={() => (editing = true)}
-          >Inventory</button
+        <button
+          aria-pressed={editing}
+          onclick={() => navigate(portfolioPath(index, true))}>Inventory</button
         >
       </nav>
       <label
@@ -115,7 +132,8 @@
         <select
           disabled={loading}
           value={data.index}
-          onchange={(e) => request(Number(e.currentTarget.value))}
+          onchange={(e) =>
+            navigate(portfolioPath(Number(e.currentTarget.value), editing))}
         >
           {#each data.dates as date, i}
             <option value={i}
@@ -138,7 +156,8 @@
       {error}
       save={async (action) => {
         const ok = await request(undefined, action);
-        if (ok && action.action === "copy") editing = true;
+        if (ok && active && action.action === "copy" && data)
+          navigate(portfolioPath(data.index, true));
         return ok;
       }}
     />

@@ -94,6 +94,19 @@ On Unix, first startup creates a random 32-byte `portfolio.key` with mode 0600 i
 
 The Rust maintenance method `Store::rotate_master_key` takes a new, unused key path and rewraps user keys transactionally. Run offline, switch every worker to the new key path after success and keep prior keys for historical backups. There is no rotation CLI yet.
 
+## Deep links
+
+| Path | Destination |
+| --- | --- |
+| `/` | Latest overview |
+| `/inventory` | Latest inventory |
+| `/snapshots/2` | Overview for snapshot #2 |
+| `/snapshots/2/inventory` | Inventory for snapshot #2 |
+| `/profile` or `/profile/security` | Profile and security |
+| `/login` or `/register` | Sign in or create an account |
+
+Snapshot numbers match the selector and belong to the signed-in user. Selecting a snapshot or creating a copy gives it a numbered URL that stays on that snapshot as newer ones are added. The short paths load the latest snapshot when opened. A protected link returns to its destination after sign-in or registration in the same tab. History state holds the destination without putting credentials or confirmation codes in the URL.
+
 ## Inventory editor
 
 Open **Inventory** to add an account, then add holdings from the synthetic instrument list. Manual entry works for any account, including an unconnected brokerage. The institution is optional. For an account receivable, add the private receivable instrument and enter its outstanding CAD balance. Edit the quantity or balance to update the valuation, or remove the holding.

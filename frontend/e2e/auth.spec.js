@@ -297,3 +297,60 @@ test("registration stays visible while the device prompt is pending and can retr
     page.getByRole("button", { name: "Refresh valuation" }),
   ).toBeVisible();
 });
+
+test("snapshot links survive registration, reload, history and passkey sign-in", async ({
+  page,
+  app,
+  authenticator,
+  request,
+}) => {
+  const url = (path) => app.primary + path;
+  await authenticator();
+  await page.goto(url("/snapshots/1/inventory"));
+  await expect(page).toHaveURL(url("/login"));
+  await click(page, "Create an account");
+  await expect(page).toHaveURL(url("/register"));
+  await page.reload();
+  await confirm(page, app, "routes@example.test", "Complete registration");
+  await expect(page).toHaveURL(url("/snapshots/1/inventory"));
+  await expect(page.getByText("Inventory · #1")).toBeVisible();
+  await click(page, "Overview");
+  await expect(page).toHaveURL(url("/snapshots/1"));
+  await click(page, "New snapshot");
+  await click(page, "Create snapshot");
+  await expect(page).toHaveURL(url("/snapshots/2/inventory"));
+  await expect(page.getByText("Inventory · #2")).toBeVisible();
+  await page.getByRole("combobox", { name: "Snapshot" }).selectOption("0");
+  await expect(page).toHaveURL(url("/snapshots/1/inventory"));
+  await page.reload();
+  await expect(page.getByText("Inventory · #1")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText("Inventory · #2")).toBeVisible();
+  await page.goForward();
+  await expect(page.getByText("Inventory · #1")).toBeVisible();
+  await click(page, "Profile and security");
+  await expect(page).toHaveURL(url("/profile"));
+  await page.reload();
+  await click(page, "Profile and security");
+  await expect(page).toHaveURL(url("/snapshots/1/inventory"));
+  await page.goto(url("/inventory"));
+  await expect(page.getByText("Inventory · #2")).toBeVisible();
+  await click(page, "Overview");
+  await expect(page).toHaveURL(url("/"));
+  await page.goto(url("/profile/security"));
+  await click(page, "Sign out");
+  await expect(page).toHaveURL(url("/login"));
+  await page.goto(url("/snapshots/1"));
+  await click(page, "Sign in with a passkey");
+  await expect(page).toHaveURL(url("/snapshots/1"));
+  await expect(page.getByRole("combobox", { name: "Snapshot" })).toHaveValue(
+    "0",
+  );
+  await page.goto(url("/snapshots/77"));
+  await expect(page.getByRole("alert")).toContainText("Unknown snapshot");
+  await page.goto(url("/snapshots/0"));
+  await expect(page.getByRole("alert")).toContainText("Unknown snapshot");
+  for (const path of ["/api/unknown", "/assets/missing.js", "/unrecognized"]) {
+    expect((await request.get(url(path))).status()).toBe(404);
+  }
+});

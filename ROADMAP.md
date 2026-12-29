@@ -13,8 +13,8 @@ Finpoise runs on localhost with synthetic portfolios. Encrypted inventory edits 
 
 ### Navigation
 
-- [ ] Give Overview, Inventory, registration and profile settings distinct URLs.
-- [ ] Support direct links, refresh, Back and Forward. Preserve the intended destination through sign-in without putting credentials or confirmation codes in URLs.
+- [x] Give Overview, Inventory, registration and profile settings distinct URLs.
+- [x] Support direct links, refresh, Back and Forward. Preserve the intended destination through sign-in without putting credentials or confirmation codes in URLs.
 
 ### Encrypted user settings
 
