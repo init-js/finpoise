@@ -116,3 +116,31 @@ fn allocations_reconcile_even_when_fx_is_missing() {
         assert_eq!(account.unpriced, if missing_fx { 2 } else { 0 });
     }
 }
+
+proptest::proptest! {
+    #[test]
+    fn moving_shares_between_brokers_preserves_valuation(hundredths in 1i64..1000) {
+        let mut data = demo().unwrap();
+        let positions = &mut data.holdings.positions;
+        let original = positions.iter_mut().find(|p| p.ticker == "DEMO-US").unwrap();
+        let mut moved = original.clone();
+        moved.account_id = "a1".into();
+        moved.quantity = Decimal::new(hundredths, 2);
+        original.quantity -= moved.quantity;
+        positions.push(moved);
+
+        let v = value_portfolio(&data.portfolio, &data.holdings, &data.market, data.valuation_on).unwrap();
+        assert!(v.complete);
+        assert_eq!(v.priced_total, Decimal::from(10_000));
+        let shares: Vec<_> = v.positions.iter().filter(|p| p.instrument.ticker == "DEMO-US").collect();
+        assert_eq!(shares.len(), 2);
+        assert_ne!(shares[0].account.provider, shares[1].account.provider);
+        let cash = v.positions.iter().find(|p| p.instrument.ticker == "USD").unwrap();
+        assert_eq!(cash.fx.as_ref().unwrap().id, "fx");
+        for holding in shares {
+            assert_eq!(holding.price.as_ref().unwrap().id, "us");
+            assert_eq!(holding.fx, cash.fx);
+            assert_eq!(holding.value, Some(holding.position.quantity * Decimal::from(280)));
+        }
+    }
+}
