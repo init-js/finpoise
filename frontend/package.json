@@ -5,10 +5,11 @@
   "scripts": {
     "dev": "vite",
     "test:e2e": "playwright test",
+    "prebuild": "node scripts/spacing.js && prettier --write src vite.config.ts",
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json",
-    "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format": "node scripts/spacing.js && prettier --write .",
+    "format:check": "node scripts/spacing.js --check && prettier --check ."
   },
   "dependencies": {
     "svelte": "^5.0.0"

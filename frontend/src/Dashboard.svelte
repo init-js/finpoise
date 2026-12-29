@@ -4,6 +4,7 @@
   import { authorized } from "./session";
   import Editor from "./Editor.svelte";
   import type { Inventory, Action } from "./inventory";
+
   const dimensions = {
     class: "Asset class",
     account: "Account",
@@ -11,13 +12,16 @@
     instrument: "Instrument",
     currency: "Native currency",
   };
+
   type Dimension = keyof typeof dimensions;
+
   type Allocation = {
     id: string;
     label: string;
     priced_total: string;
     unpriced: number;
   };
+
   type Valuation = Inventory & {
     breakdowns: Record<Dimension, Allocation[]>;
     portfolio_name: string;
@@ -28,6 +32,7 @@
     complete: boolean;
     priced_total: string;
   };
+
   let data = $state<Valuation | null>(null);
   let error = $state("");
   let loading = $state(false);
@@ -47,6 +52,7 @@
     new Intl.NumberFormat("en-CA", { style: "currency", currency }).format(
       Number(v),
     );
+
   async function request(index?: number, action?: Action) {
     loading = true;
     error = "";
@@ -77,6 +83,7 @@
       loading = false;
     }
   }
+
   onMount(() => {
     void request();
   });

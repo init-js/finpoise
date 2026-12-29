@@ -13,6 +13,7 @@
   let resendAt = $state(0);
   let now = $state(Date.now());
   let wait = $derived(Math.max(0, Math.ceil((resendAt - now) / 1000)));
+
   $effect(() => {
     if (!request || !resendAt) return;
     const timer = setInterval(() => {
@@ -21,9 +22,11 @@
     }, 500);
     return () => clearInterval(timer);
   });
+
   let expiresIn = $state(0);
   let request = $state("");
   let addresses = $state<{ address: string; verified: boolean }[]>([]);
+
   function resetForm() {
     screen = "home";
     email = "";
@@ -32,9 +35,11 @@
     error = "";
     pending = undefined;
   }
+
   let profile = $state(false);
   let busy = $state(false);
   let elapsed = $state(0);
+
   $effect(() => {
     if (screen !== "passkey" || !busy) return;
     const start = performance.now();
@@ -44,7 +49,9 @@
     }, 1000);
     return () => clearInterval(timer);
   });
+
   let error = $state("");
+
   type Challenge = {
     flow: string;
     options: {
@@ -52,7 +59,9 @@
         PublicKeyCredentialRequestOptionsJSON;
     };
   };
+
   let pending = $state.raw<Challenge>();
+
   async function api(action: string, body: object = {}) {
     const response = await fetch("/api/auth", {
       method: "POST",
@@ -86,6 +95,7 @@
       );
     return response.json();
   }
+
   async function status() {
     const result = await api("status");
     setProof(result.csrf);
@@ -97,6 +107,7 @@
       profile = false;
     }
   }
+
   async function run(action: string) {
     error = "";
     busy = true;
@@ -192,6 +203,7 @@
       busy = false;
     }
   }
+
   onMount(() => {
     if (location.hostname !== "localhost") {
       location.replace("http://localhost:" + location.port);

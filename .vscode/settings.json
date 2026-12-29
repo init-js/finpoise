@@ -1,5 +1,9 @@
 {
-  "[css][html][typescript][json][svelte]": {
+  "[rust]": {
+    "editor.defaultFormatter": "rust-lang.rust-analyzer",
+    "editor.formatOnSave": true
+  },
+  "[css][html][javascript][typescript][json][svelte]": {
     "editor.defaultFormatter": "esbenp.prettier-vscode",
     "editor.formatOnSave": true
   },

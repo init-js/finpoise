@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Account, Position, Inventory, Action } from "./inventory";
+
   let {
     inventory,
     visible,
@@ -25,25 +26,30 @@
   let instrument = $derived(
     inventory.portfolio.instruments.find((i) => i.ticker === ticker),
   );
+
   function rows(a: Account) {
     return inventory.positions.filter((p) => p.account.id === a.id);
   }
+
   function available(a: Account) {
     return inventory.portfolio.instruments.filter(
       (i) => !rows(a).some((p) => p.instrument.ticker === i.ticker),
     );
   }
+
   export function copy() {
     mode = "copy";
     const today = new Date().toLocaleDateString("sv-SE");
     date = today < latest ? latest : today;
     dialog.showModal();
   }
+
   function addAccount() {
     name = provider = "";
     mode = "account";
     dialog.showModal();
   }
+
   function holding(a: Account, p?: Position) {
     account = a;
     mode = p ? "edit" : "add";
@@ -51,6 +57,7 @@
     quantity = p?.position.quantity ?? "";
     dialog.showModal();
   }
+
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (loading) return;

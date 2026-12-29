@@ -1,1 +1,7 @@
-{"recommendations": ["esbenp.prettier-vscode", "svelte.svelte-vscode"]}
+{
+  "recommendations": [
+    "rust-lang.rust-analyzer",
+    "esbenp.prettier-vscode",
+    "svelte.svelte-vscode"
+  ]
+}

@@ -22,6 +22,14 @@ cargo run -p finpoise-web
 
 Open http://localhost:3000 in a current browser with WebAuthn JSON support. For frontend development, run `FINPOISE_UI_PORT=5173 cargo run -p finpoise-web` and `cd frontend && npm run dev` in separate terminals. Open http://localhost:5173. Vite proxies API calls to Rust. This prototype serves built UI assets from `frontend/dist`, not embedded in the binary yet.
 
+## Formatting
+
+From the repository root, run `make format` to apply rustfmt across the Rust workspace and Prettier across the frontend, including TypeScript and Svelte. Run `make format-check` to check both without writing files.
+
+The frontend build also formats source files before Vite runs. A TypeScript spacing pass separates top-level declarations with blank lines while keeping consecutive imports and variable declarations together. It covers Svelte scripts too.
+
+These commands require Make, Cargo with rustfmt, Node.js and npm. Run `npm ci --prefix frontend` once to install the pinned frontend tools. In VS Code, install the recommended workspace extensions for automatic formatting on save.
+
 ## Browser regression tests
 
 With stable Cargo and a current Node.js LTS on your PATH, run from the repository root:
