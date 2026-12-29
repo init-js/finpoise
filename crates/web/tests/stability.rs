@@ -70,3 +70,49 @@ fn provider_order_does_not_affect_result() {
         .unwrap()
     );
 }
+
+#[test]
+fn allocations_reconcile_even_when_fx_is_missing() {
+    let mut data = demo().unwrap();
+    for missing_fx in [false, true] {
+        if missing_fx {
+            data.market.rates.clear();
+        }
+        let v = value_portfolio(
+            &data.portfolio,
+            &data.holdings,
+            &data.market,
+            data.valuation_on,
+        )
+        .unwrap();
+        let b = &v.breakdowns;
+        for groups in [
+            &b.account,
+            &b.class,
+            &b.instrument,
+            &b.provider,
+            &b.currency,
+        ] {
+            assert_eq!(
+                groups.iter().map(|g| g.priced_total).sum::<Decimal>(),
+                v.priced_total
+            );
+            assert_eq!(
+                groups.iter().map(|g| g.unpriced).sum::<usize>(),
+                if missing_fx { 2 } else { 0 }
+            );
+        }
+        let usd = b.currency.iter().find(|g| g.id == "USD").unwrap();
+        let account = b.account.iter().find(|g| g.id == "a2").unwrap();
+        assert_eq!(
+            usd.priced_total,
+            if missing_fx {
+                Decimal::ZERO
+            } else {
+                Decimal::from(3500)
+            }
+        );
+        assert_eq!(account.priced_total, usd.priced_total);
+        assert_eq!(account.unpriced, if missing_fx { 2 } else { 0 });
+    }
+}

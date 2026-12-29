@@ -102,6 +102,51 @@ pub struct ValuedPosition {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Allocation {
+    pub id: String,
+    pub label: String,
+    #[serde(with = "rust_decimal::serde::str")]
+    pub priced_total: Decimal,
+    pub unpriced: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Breakdowns {
+    pub class: Vec<Allocation>,
+    pub account: Vec<Allocation>,
+    pub provider: Vec<Allocation>,
+    pub instrument: Vec<Allocation>,
+    pub currency: Vec<Allocation>,
+}
+
+fn group_by(
+    positions: &[ValuedPosition],
+    key: impl Fn(&ValuedPosition) -> (&str, &str),
+) -> Result<Vec<Allocation>, ValuationError> {
+    let mut groups = BTreeMap::new();
+    for p in positions {
+        let (id, label) = key(p);
+        let group = groups.entry(id).or_insert_with(|| Allocation {
+            id: id.into(),
+            label: label.into(),
+            priced_total: Decimal::ZERO,
+            unpriced: 0,
+        });
+        if let Some(value) = p.value {
+            group.priced_total = group
+                .priced_total
+                .checked_add(value)
+                .ok_or(ValuationError::Overflow)?;
+        } else {
+            group.unpriced += 1;
+        }
+    }
+    let mut rows: Vec<_> = groups.into_values().collect();
+    rows.sort_by_key(|g| std::cmp::Reverse(g.priced_total));
+    Ok(rows)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Valuation {
     pub portfolio_id: String,
     pub portfolio_name: String,
@@ -112,6 +157,7 @@ pub struct Valuation {
     pub complete: bool,
     #[serde(with = "rust_decimal::serde::str")]
     pub priced_total: Decimal,
+    pub breakdowns: Breakdowns,
     pub positions: Vec<ValuedPosition>,
 }
 
@@ -236,6 +282,19 @@ pub fn value_portfolio(
         holdings_source: holdings.source.clone(),
         complete: output.iter().all(|p| p.value.is_some()),
         priced_total: total,
+        breakdowns: Breakdowns {
+            class: group_by(&output, |p| (&p.instrument.class, &p.instrument.class))?,
+            account: group_by(&output, |p| (&p.account.id, &p.account.name))?,
+            provider: group_by(&output, |p| (&p.account.provider, &p.account.provider))?,
+            instrument: group_by(&output, |p| (&p.instrument.ticker, &p.instrument.ticker))?,
+            currency: group_by(&output, |p| {
+                let code = match p.instrument.currency {
+                    Currency::CAD => "CAD",
+                    Currency::USD => "USD",
+                };
+                (code, code)
+            })?,
+        },
         positions: output,
     })
 }
@@ -291,6 +350,18 @@ mod tests {
         }
     }
     proptest! {
+        #[test]
+        fn account_totals_reconcile(a in -1_000_000i64..1_000_000, b in -1_000_000i64..1_000_000) {
+            let mut p = portfolio();
+            p.accounts.push(Account { id: "b".into(), ..p.accounts[0].clone() });
+            let mut holdings = snapshot(&[a,b]);
+            holdings.positions[1].account_id = "b".into();
+            let v = value_portfolio(&p, &holdings, &EmptyMarket, date()).unwrap();
+            prop_assert_eq!(v.breakdowns.account.len(), 2);
+            prop_assert_eq!(v.breakdowns.account.iter().map(|g| g.priced_total).sum::<Decimal>(), v.priced_total);
+            prop_assert_eq!(v.breakdowns.provider[0].priced_total, v.priced_total);
+        }
+
         #[test]
         fn split_and_permutation_conserve_value(a in -1_000_000i64..1_000_000, b in -1_000_000i64..1_000_000) {
             let p = portfolio();

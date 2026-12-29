@@ -219,3 +219,36 @@ small {
     padding: 0 14px;
   }
 }
+.allocation-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.allocation-heading h2 {
+  margin: 0;
+}
+.allocation-heading select {
+  padding: 6px 10px;
+}
+.toolbar,
+.toolbar label,
+.toolbar nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.toolbar {
+  margin-bottom: 20px;
+  row-gap: 14px;
+}
+.toolbar nav {
+  margin-right: auto;
+}
+.toolbar nav button[aria-pressed="false"] {
+  background: transparent;
+  color: #345c50;
+}
