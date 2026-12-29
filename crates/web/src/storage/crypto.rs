@@ -13,6 +13,7 @@ use std::{
 use zeroize::Zeroizing;
 
 pub(super) type Key = Zeroizing<[u8; 32]>;
+
 pub(super) fn generate() -> Result<Key> {
     let mut key = Key::default();
     rand_bytes(key.as_mut())?;
@@ -44,6 +45,7 @@ pub(super) fn seal(key: &Key, aad: &[u8], plain: &[u8]) -> Result<Blob> {
     ciphertext.extend_from_slice(&tag);
     Ok(Blob { nonce, ciphertext })
 }
+
 pub(super) fn open(key: &Key, aad: &[u8], record: &Blob) -> Result<Zeroizing<Vec<u8>>> {
     let len = record
         .ciphertext
@@ -63,11 +65,14 @@ pub(super) fn open(key: &Key, aad: &[u8], record: &Blob) -> Result<Zeroizing<Vec
 
 pub(super) trait KeyProvider: Send + Sync {
     fn id(&self) -> String;
+
     fn wrap(&self, owner: &str, id: &str, key: &Key) -> Result<Blob>;
+
     fn unwrap_key(&self, owner: &str, id: &str, blob: &Blob) -> Result<Key>;
 }
 
 pub(super) struct LocalKey(pub Key);
+
 impl LocalKey {
     #[cfg(unix)]
     pub fn create(path: &Path) -> Result<Self> {
@@ -117,6 +122,7 @@ impl LocalKey {
         file.read_exact(key.as_mut())?;
         Ok(Self(key))
     }
+
     fn context(&self, owner: &str, id: &str) -> Result<Vec<u8>> {
         Ok(serde_json::to_vec(&(
             "finpoise/key/v1",
@@ -126,15 +132,18 @@ impl LocalKey {
         ))?)
     }
 }
+
 impl KeyProvider for LocalKey {
     fn id(&self) -> String {
         uuid::Uuid::from_slice(&sha256(self.0.as_ref())[..16])
             .unwrap()
             .to_string()
     }
+
     fn wrap(&self, owner: &str, id: &str, key: &Key) -> Result<Blob> {
         seal(&self.0, &self.context(owner, id)?, key.as_ref())
     }
+
     fn unwrap_key(&self, owner: &str, id: &str, blob: &Blob) -> Result<Key> {
         let raw = open(&self.0, &self.context(owner, id)?, blob)?;
         Ok(Zeroizing::new(

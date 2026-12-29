@@ -1,5 +1,6 @@
 [workspace]
-members = ["crates/finance", "crates/market", "crates/brokerage", "crates/web"]
+members = ["crates/finance", "crates/market", "crates/brokerage", "crates/web", "tools/rust-spacing"]
+default-members = ["crates/*"]
 resolver = "2"
 
 [workspace.package]

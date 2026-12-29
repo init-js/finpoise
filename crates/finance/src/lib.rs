@@ -86,6 +86,7 @@ pub trait MarketReader {
         currency: Currency,
         cutoff: NaiveDate,
     ) -> Option<PriceObservation>;
+
     fn rate_at(&self, from: Currency, to: Currency, cutoff: NaiveDate) -> Option<RateObservation>;
 }
 
@@ -305,17 +306,21 @@ mod tests {
     use proptest::prelude::*;
 
     struct EmptyMarket;
+
     impl MarketReader for EmptyMarket {
         fn price_at(&self, _: &str, _: Currency, _: NaiveDate) -> Option<PriceObservation> {
             None
         }
+
         fn rate_at(&self, _: Currency, _: Currency, _: NaiveDate) -> Option<RateObservation> {
             None
         }
     }
+
     fn date() -> NaiveDate {
         NaiveDate::from_ymd_opt(2025, 1, 5).unwrap()
     }
+
     fn portfolio() -> Portfolio {
         Portfolio {
             id: "test".into(),
@@ -335,6 +340,7 @@ mod tests {
             }],
         }
     }
+
     fn snapshot(amounts: &[i64]) -> HoldingsSnapshot {
         HoldingsSnapshot {
             observed_on: date(),
@@ -349,6 +355,7 @@ mod tests {
                 .collect(),
         }
     }
+
     proptest! {
         #[test]
         fn account_totals_reconcile(a in -1_000_000i64..1_000_000, b in -1_000_000i64..1_000_000) {

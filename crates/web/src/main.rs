@@ -1,4 +1,5 @@
 mod auth;
+
 use axum::{
     extract::{Query, State},
     http::StatusCode,
@@ -18,6 +19,7 @@ use tower_http::services::{ServeDir, ServeFile};
 use uuid::Uuid;
 
 type Shared = Arc<Store>;
+
 fn storage_error(error: Error) -> (StatusCode, String) {
     let status = match error {
         Error::Missing => StatusCode::NOT_FOUND,
@@ -32,6 +34,7 @@ fn storage_error(error: Error) -> (StatusCode, String) {
     };
     (status, error.to_string())
 }
+
 type Response = Result<Json<View>, (StatusCode, String)>;
 
 #[derive(Deserialize)]

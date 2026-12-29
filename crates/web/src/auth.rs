@@ -1,9 +1,14 @@
 mod expiry;
+
 use expiry::Kind;
 pub use expiry::{ExpiryPolicy, ExpiryStore};
+
 mod mail;
+
 pub use mail::{DemoOutbox, Outbox};
+
 mod store;
+
 use axum::{
     extract::{Request, State},
     http::{HeaderMap, StatusCode},
@@ -18,9 +23,11 @@ pub use store::{FileUserStore, UserStore};
 use webauthn_rs::prelude::*;
 
 use tokio::sync::Mutex;
+
 pub type SharedAuth<S> = Arc<Mutex<Auth<S>>>;
 
 type Reply = Result<(HeaderMap, Json<Value>), StatusCode>;
+
 fn reply(value: Value) -> Reply {
     Ok((HeaderMap::new(), Json(value)))
 }
@@ -65,6 +72,7 @@ impl BrowserPolicy {
 }
 
 const DENIED: StatusCode = StatusCode::UNAUTHORIZED;
+
 const INTERNAL: StatusCode = StatusCode::INTERNAL_SERVER_ERROR;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -350,6 +358,7 @@ impl<S: UserStore> Auth<S> {
             }
         }
     }
+
     async fn authenticated(
         &mut self,
         id: Uuid,
@@ -560,6 +569,7 @@ pub async fn require(
 #[cfg(test)]
 mod tests {
     const COOKIE: &str = "__Secure-finpoise-3000";
+
     fn with_cookie(headers: &mut HeaderMap, response: HeaderMap) {
         let pair = response["set-cookie"]
             .to_str()
@@ -572,6 +582,7 @@ mod tests {
 
     #[derive(Default)]
     struct Sink(std::sync::Mutex<HashMap<Uuid, String>>);
+
     impl Outbox for Sink {
         fn deliver(
             &self,
@@ -584,6 +595,7 @@ mod tests {
             Ok(())
         }
     }
+
     fn config() -> AuthConfig {
         AuthConfig {
             expiry: ExpiryPolicy::default(),

@@ -7,6 +7,7 @@ use std::time::Duration;
 use uuid::Uuid;
 
 pub(crate) const ATTEMPTS: u8 = 5;
+
 pub(crate) const COOLDOWN: u64 = 30;
 
 fn random_code() -> Result<String, openssl::error::ErrorStack> {

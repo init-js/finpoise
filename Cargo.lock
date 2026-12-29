@@ -1570,6 +1570,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust-spacing"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "rust_decimal"
 version = "1.43.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

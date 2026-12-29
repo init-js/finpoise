@@ -35,6 +35,7 @@ impl Purpose {
             Self::Confirmation => 'c',
         }
     }
+
     fn typ(self) -> &'static str {
         match self {
             Self::Session => "JWT",

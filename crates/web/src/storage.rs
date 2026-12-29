@@ -36,6 +36,7 @@ pub enum Error {
     #[error("Invalid portfolio format")]
     Format(#[from] serde_json::Error),
 }
+
 type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Serialize, Deserialize)]
@@ -64,6 +65,7 @@ struct Row {
     header: Header,
     blob: Blob,
 }
+
 struct Loaded {
     dates: Vec<NaiveDate>,
     revision: u64,
@@ -79,6 +81,7 @@ trait Records: Send + Sync {
         owner: String,
         index: Option<usize>,
     ) -> impl Future<Output = Result<Option<Loaded>>> + Send;
+
     fn save(&self, row: Row, initial_key: Option<Blob>) -> impl Future<Output = Result<()>> + Send;
 }
 

@@ -1,6 +1,7 @@
 //! Server-only state. Never expose serialized WebAuthn ceremonies to a client.
 mod otp;
 mod signing;
+
 use super::{DENIED, INTERNAL};
 use axum::http::StatusCode;
 pub(super) use otp::{ATTEMPTS, COOLDOWN};
@@ -51,6 +52,7 @@ pub(super) enum Kind {
     Confirmation,
     Ceremony,
 }
+
 impl Kind {
     fn name(self) -> &'static str {
         match self {
@@ -194,9 +196,11 @@ impl ExpiryStore {
     ) -> Result<T, StatusCode> {
         self.read(kind, id, true).await?.ok_or(DENIED)
     }
+
     pub(super) async fn session(&self, id: Uuid) -> Result<Option<Uuid>, StatusCode> {
         self.read(Kind::Session, id, false).await
     }
+
     #[cfg(test)]
     pub(super) async fn peek<T: DeserializeOwned>(&self, kind: Kind, id: Uuid) -> Option<T> {
         self.read(kind, id, false).await.unwrap()

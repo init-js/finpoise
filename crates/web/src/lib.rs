@@ -14,5 +14,6 @@ pub struct Demo {
 pub fn demo() -> Result<Demo, serde_json::Error> {
     serde_json::from_str(include_str!("../../../fixtures/demo.json"))
 }
+
 pub mod inventory;
 pub mod storage;

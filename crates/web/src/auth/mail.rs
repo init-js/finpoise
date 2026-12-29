@@ -16,6 +16,7 @@ pub trait Outbox: Send + Sync {
 
 /// Fixture only. Reading a local file never proves ownership of a mailbox.
 pub struct DemoOutbox(pub PathBuf);
+
 impl Outbox for DemoOutbox {
     fn deliver(
         &self,

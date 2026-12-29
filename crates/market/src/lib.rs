@@ -35,6 +35,7 @@ impl MarketReader for ObservationBook {
             })
             .cloned()
     }
+
     fn rate_at(&self, from: Currency, to: Currency, cutoff: NaiveDate) -> Option<RateObservation> {
         self.rates
             .iter()

@@ -24,7 +24,7 @@ Open http://localhost:3000 in a current browser with WebAuthn JSON support. For 
 
 ## Formatting
 
-From the repository root, run `make format` to apply rustfmt across the Rust workspace and Prettier across the frontend, including TypeScript and Svelte. Run `make format-check` to check both without writing files.
+From the repository root, run `make format` to apply rustfmt across the Rust workspace and Prettier across the frontend, including TypeScript and Svelte. The Rust spacing tool adds blank lines between definitions and methods while keeping imports grouped. Run `make format-check` to check formatting without writing source files. Plain `cargo fmt` and rust-analyzer format-on-save use rustfmt alone.
 
 The frontend build also formats source files before Vite runs. A TypeScript spacing pass separates top-level declarations with blank lines while keeping consecutive imports and variable declarations together. It covers Svelte scripts too.
 

@@ -17,7 +17,9 @@ pub trait UserStore: Send {
     fn lease(&mut self) -> impl Future<Output = io::Result<Box<dyn Send>>> + Send {
         async { Ok(Box::new(()) as Box<dyn Send>) }
     }
+
     fn load(&self) -> impl Future<Output = io::Result<HashMap<Uuid, User>>> + Send;
+
     /// Atomically replace the snapshot, retaining the old one on failure.
     fn save(
         &mut self,
@@ -83,6 +85,7 @@ impl UserStore for FileUserStore {
         })
         .await?
     }
+
     async fn save(&mut self, users: Arc<HashMap<Uuid, User>>) -> io::Result<()> {
         let path = self.dir.join("users.json");
 
@@ -102,6 +105,7 @@ impl UserStore for HashMap<Uuid, User> {
     async fn load(&self) -> io::Result<HashMap<Uuid, User>> {
         Ok(self.clone())
     }
+
     async fn save(&mut self, users: Arc<HashMap<Uuid, User>>) -> io::Result<()> {
         self.clone_from(&users);
         Ok(())
@@ -111,6 +115,7 @@ impl UserStore for HashMap<Uuid, User> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[tokio::test]
     async fn file_store_locks_migrates_and_reopens() {
         let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());

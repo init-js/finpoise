@@ -9,8 +9,11 @@ use tempfile::TempDir;
 use uuid::Uuid;
 
 const ALICE: Uuid = Uuid::from_u128(1);
+
 const BOB: Uuid = Uuid::from_u128(2);
+
 const PRIVATE: &str = "Synthetic maple savings";
+
 fn add(name: &str) -> Edit {
     Edit {
         index: 0,
@@ -21,6 +24,7 @@ fn add(name: &str) -> Edit {
         },
     }
 }
+
 async fn open(root: &TempDir) -> Result<Store, Error> {
     Store::open(
         root.path().into(),
@@ -29,9 +33,11 @@ async fn open(root: &TempDir) -> Result<Store, Error> {
     )
     .await
 }
+
 fn database(root: &TempDir) -> Connection {
     Connection::open(root.path().join("portfolio.sqlite3")).unwrap()
 }
+
 fn bytes(db: &Connection) -> Vec<u8> {
     db.query_row(
         "SELECT ciphertext FROM snapshots WHERE owner=? AND idx=0",
@@ -40,6 +46,7 @@ fn bytes(db: &Connection) -> Vec<u8> {
     )
     .unwrap()
 }
+
 #[tokio::test]
 async fn restart_backup_restore_and_rotation_preserve_snapshots() {
     let root = tempfile::tempdir().unwrap();

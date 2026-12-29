@@ -1,0 +1,9 @@
+[package]
+name = "rust-spacing"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+[dependencies]
+proc-macro2 = { version = "1", features = ["span-locations"] }
+syn = { version = "2", features = ["full"] }
