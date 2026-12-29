@@ -4,6 +4,8 @@
 
 The workspace contains four crates: finance (pure valuation), market (observation lookup), brokerage (replaceable holdings provider), web (Axum composition root and API). The planner and general infrastructure crates are deferred until needed.
 
+See the [roadmap](ROADMAP.md) for upcoming work, open decisions and completed features.
+
 ## Run locally
 
 Install stable Rust/Cargo and a recent supported Node.js version. From repository root:
@@ -89,7 +91,3 @@ The fixed Sunday valuation uses Friday quotes and synthetic FX. It totals CAD 10
 Use the Allocation menu to group the portfolio by asset class, account, provider, instrument or native currency. Rust calculates each subtotal in CAD. The bar shows positive subtotals, and the list flags unpriced holdings. The account filter applies only to the holdings table.
 
 Tests cover a fixed valuation, missing quotes, source ordering and generated conservation/permutation invariants. The crate boundary and price selection tie-breaker (date, source, ID, value) are provisional. Initial date precision is daily, with no source retrieval timestamp yet. Financial persistence, live data and file import are not implemented. Never use this prototype for actual financial data.
-
-## Next
-- Add account and position import, provenance including retrieval times, price kinds, stable IDs, FX adapter, and authenticated encrypted storage.
-- Validate brokerage data acquisition. Do not implement automated scraping before verifying access.
