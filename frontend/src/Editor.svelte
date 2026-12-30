@@ -1,5 +1,16 @@
 <script lang="ts">
-  import type { Account, Position, Inventory, Action } from "./inventory";
+  import { tick } from "svelte";
+  import InstrumentPicker from "./InstrumentPicker.svelte";
+  import {
+    instrumentId,
+    provenance,
+    type Instrument,
+    type Account,
+    type Position,
+    type Inventory,
+    type Action,
+    type Choice,
+  } from "./inventory";
 
   let {
     inventory,
@@ -20,21 +31,74 @@
     provider = $state(""),
     date = $state("");
   let account = $state<Account>(),
-    ticker = $state(""),
+    instrument = $state<Instrument>(),
+    custom = $state(false),
+    symbol = $state(""),
+    exchange = $state(""),
+    currency = $state("CAD"),
+    securityType = $state(""),
+    price = $state(""),
     quantity = $state("");
   let latest = $derived(inventory.dates[inventory.dates.length - 1]);
-  let instrument = $derived(
-    inventory.portfolio.instruments.find((i) => i.ticker === ticker),
+  let existingPrice = $derived(
+    instrument &&
+      inventory.positions.find(
+        (p) => p.position.ticker === instrumentId(instrument!),
+      )?.price,
   );
+  let quantityInput = $state<HTMLInputElement>();
 
   function rows(a: Account) {
     return inventory.positions.filter((p) => p.account.id === a.id);
   }
 
-  function available(a: Account) {
-    return inventory.portfolio.instruments.filter(
-      (i) => !rows(a).some((p) => p.instrument.ticker === i.ticker),
+  let held = $derived(
+    new Map((account ? rows(account) : []).map((p) => [p.position.ticker, p])),
+  );
+
+  function pick(item: Instrument) {
+    const existing = held.get(instrumentId(item));
+    if (existing) {
+      mode = "edit";
+      quantity = existing.position.quantity;
+    }
+    instrument = existing?.instrument ?? item;
+    price = "";
+    void tick().then(() => quantityInput?.focus());
+  }
+
+  function create(value: string) {
+    custom = true;
+    symbol = value.slice(0, 24);
+    name = exchange = securityType = price = "";
+    currency = "CAD";
+    void tick().then(() =>
+      document
+        .getElementById(symbol ? "custom-name" : "custom-symbol")
+        ?.focus(),
     );
+  }
+
+  function choice(): Choice | undefined {
+    if (custom)
+      return {
+        source: "custom",
+        symbol,
+        name,
+        exchange,
+        currency,
+        security_type: securityType,
+      };
+    if (!instrument) return;
+    const id = instrumentId(instrument);
+    if (
+      instrument.origin.source === "catalogue" &&
+      !inventory.portfolio.instruments.some((i) => instrumentId(i) === id)
+    ) {
+      const { exchange, alias } = instrument.origin;
+      return { source: "catalogue", exchange, alias };
+    }
+    return { source: "existing", id };
   }
 
   export function copy() {
@@ -53,7 +117,9 @@
   function holding(a: Account, p?: Position) {
     account = a;
     mode = p ? "edit" : "add";
-    ticker = p?.instrument.ticker ?? available(a)[0].ticker;
+    instrument = p?.instrument;
+    custom = false;
+    price = "";
     quantity = p?.position.quantity ?? "";
     dialog.showModal();
   }
@@ -67,10 +133,24 @@
       action = { action: "add_account", name, provider };
     else if (account) {
       const account_id = account.id;
-      action =
-        mode === "remove"
-          ? { action: "remove", account_id, ticker }
-          : { action: "set", account_id, ticker, quantity };
+      if (mode === "remove" && instrument)
+        action = {
+          action: "remove",
+          account_id,
+          ticker: instrumentId(instrument),
+        };
+      else {
+        const selection = choice();
+        if (!selection) return;
+        action = {
+          action: "holding",
+          account_id,
+          selection,
+          quantity,
+          price: price.trim() || undefined,
+          editing: mode === "edit",
+        };
+      }
     } else return;
     if (await save(action)) dialog.close();
   }
@@ -98,15 +178,18 @@
           </div>
           <button
             class="secondary"
-            disabled={loading || !available(a).length}
+            disabled={loading}
             onclick={() => holding(a)}>Add holding</button
           >
         </div>
-        {#each rows(a) as p (p.instrument.ticker)}
+        {#each rows(a) as p (p.position.ticker)}
           <div class="row">
             <div>
               <strong>{p.instrument.name}</strong><small
-                >{p.instrument.ticker} · {p.instrument.currency}</small
+                >{p.instrument.ticker} · {p.instrument.currency} ·
+                <span class={{ badge: p.instrument.origin.source === "custom" }}
+                  >{provenance(p.instrument)}</span
+                ></small
               >
             </div>
             <div class="number">
@@ -117,6 +200,10 @@
             <button
               class="secondary"
               disabled={loading}
+              aria-label={"Edit " +
+                p.instrument.name +
+                " · " +
+                provenance(p.instrument)}
               onclick={() => holding(a, p)}>Edit</button
             >
           </div>
@@ -131,6 +218,11 @@
 <dialog
   bind:this={dialog}
   aria-labelledby="editor-title"
+  onclose={() => {
+    account = undefined;
+    instrument = undefined;
+    custom = false;
+  }}
   oncancel={(e) => {
     if (loading) e.preventDefault();
   }}
@@ -183,26 +275,112 @@
         >
       {:else if account}
         <strong>{account.name}</strong>
-        {#if mode === "add"}
-          <label
-            >Instrument<select bind:value={ticker}
-              >{#each available(account) as i}<option value={i.ticker}
-                  >{i.name} ({i.currency})</option
-                >{/each}</select
-            ></label
-          >
-        {:else}<span>{instrument?.name} · {instrument?.currency}</span>{/if}
-        {#if mode !== "remove"}
-          <label
-            >{instrument?.method === "quote"
-              ? "Quantity"
-              : "Balance (" + instrument?.currency + ")"}<input
-              inputmode="decimal"
-              required
-              bind:value={quantity}
-            /></label
-          >
-        {:else}<p>This removes the holding from this snapshot only.</p>{/if}
+        {#if mode === "add" && !instrument && !custom}
+          <InstrumentPicker
+            local={[...inventory.portfolio.instruments, ...inventory.custom]}
+            {held}
+            {pick}
+            {create}
+          />
+        {:else}
+          {#if mode === "add"}
+            <div class="choice">
+              <strong
+                >{custom ? "Custom instrument" : instrument?.ticker}</strong
+              >
+              <button
+                class="secondary"
+                type="button"
+                disabled={loading}
+                onclick={() => {
+                  instrument = undefined;
+                  custom = false;
+                  price = "";
+                }}>Change</button
+              >
+            </div>
+          {/if}
+          {#if custom}
+            <div class="fields">
+              <label
+                >Symbol<input
+                  id="custom-symbol"
+                  bind:value={symbol}
+                  required
+                  maxlength="24"
+                /></label
+              >
+              <label
+                >Currency<select bind:value={currency}
+                  ><option>CAD</option><option>USD</option></select
+                ></label
+              >
+            </div>
+            <label
+              >Instrument name<input
+                id="custom-name"
+                bind:value={name}
+                required
+                maxlength="120"
+              /></label
+            >
+            <div class="fields">
+              <label
+                >Security type<input
+                  placeholder="e.g. ETF"
+                  bind:value={securityType}
+                  required
+                  maxlength="48"
+                /></label
+              >
+              <label
+                >Exchange (optional)<input
+                  bind:value={exchange}
+                  maxlength="32"
+                /></label
+              >
+            </div>
+          {:else if instrument}
+            <div>
+              {instrument.name}<small
+                >{instrument.ticker} · {provenance(instrument)} · {instrument.currency}</small
+              >
+            </div>
+          {/if}
+          {#if mode !== "remove"}
+            <label
+              >{instrument?.method === "face_value"
+                ? "Balance (" + instrument.currency + ")"
+                : "Quantity"}
+              <input
+                bind:this={quantityInput}
+                inputmode="decimal"
+                required
+                bind:value={quantity}
+              /></label
+            >
+            {#if custom || instrument?.origin.source !== "fixture"}
+              <label
+                >Unit price ({instrument?.currency ?? currency}) · Optional
+                <input
+                  inputmode="decimal"
+                  placeholder={existingPrice?.price ?? "Unpriced"}
+                  bind:value={price}
+                />
+              </label>
+              <small
+                >{existingPrice
+                  ? "Leave blank to keep " +
+                    existingPrice.price +
+                    " from " +
+                    existingPrice.observed_on +
+                    ". "
+                  : ""}A manual price applies to this instrument across all
+                accounts in this snapshot.</small
+              >
+            {/if}
+          {:else}<p>This removes the holding from this snapshot only.</p>{/if}
+        {/if}
       {/if}
     {/if}
     {#if error}<div role="alert" class="warning">{error}</div>{/if}
@@ -219,7 +397,7 @@
         disabled={loading}
         onclick={() => dialog.close()}>Cancel</button
       >
-      <button disabled={loading}
+      <button disabled={loading || (mode === "add" && !instrument && !custom)}
         >{mode === "copy"
           ? "Create snapshot"
           : mode === "remove"
@@ -231,6 +409,31 @@
 </dialog>
 
 <style>
+  .fields,
+  .choice {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    justify-content: space-between;
+  }
+  .fields label {
+    flex: 1;
+    min-width: 0;
+  }
+  .badge {
+    background: #f0eaf6;
+    color: #674584;
+    border-radius: 6px;
+    padding: 2px 5px;
+  }
+  dialog small {
+    display: block;
+    margin-top: 4px;
+  }
+  form {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
+  }
   .editor {
     display: grid;
     gap: 16px;

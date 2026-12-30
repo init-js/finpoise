@@ -1,0 +1,6 @@
+[
+  {"Code":"DEMO","Name":"Synthetic US Trust","Country":"USA","Currency":"USD","Exchange":"NYSE","Type":"Common Stock"},
+  {"Code":"TECH","Name":"Synthetic Technology","Country":"USA","Currency":"USD","Exchange":"NASDAQ","Type":"Common Stock"},
+  {"Code":"INDEX","Name":"Synthetic Basket","Country":"USA","Currency":"USD","Exchange":"NYSE ARCA","Type":"ETF"},
+  {"Code":"IGNORED","Name":"Synthetic OTC","Country":"USA","Currency":"USD","Exchange":"PINK","Type":"Common Stock"}
+]

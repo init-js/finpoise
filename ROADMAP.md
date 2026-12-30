@@ -24,7 +24,8 @@ Finpoise runs on localhost with synthetic portfolios. Encrypted inventory edits 
 
 ### Maintenance CLI
 
-- [ ] Start with a read-only command to list users in the selected profile store. Exclude credentials, signing keys, session tokens and confirmation codes.
+- [x] Rebuild, search and inspect a local EODHD listing catalogue with explicit network access and offline replay.
+- [ ] Add a read-only command to list users in the selected profile store. Exclude credentials, signing keys, session tokens and confirmation codes.
 - [ ] Test empty and populated stores and reads while the web server is running.
 
 ## Before using real portfolios
@@ -37,6 +38,9 @@ Finpoise runs on localhost with synthetic portfolios. Encrypted inventory edits 
 
 ## Holdings and valuation
 
+- [x] Search the local catalogue from Add holding. Distinguish catalogue and private instruments with the same ticker and record optional manual prices.
+- [ ] Reconcile listing identity across provider changes, ticker changes and ticker reuse.
+- [ ] Validate all fields and reject conflicting listings atomically in a future CSV importer.
 - [ ] Save pool earmarks with each snapshot. Test that reallocating shares between pools preserves total value and leaves earlier snapshots unchanged.
 - [ ] Import accounts and positions from synthetic files. Preserve stable account and instrument IDs across snapshots.
 - [ ] Record retrieval times, price kinds and source history. Preserve the inputs needed to reproduce a saved valuation.
@@ -45,6 +49,8 @@ Finpoise runs on localhost with synthetic portfolios. Encrypted inventory edits 
 
 ## Later
 
+- [ ] Review vertical spacing across pages. Keep investment names and descriptions on one line where space allows.
+- [ ] Explore editing a holding by selecting its title or numbers in place of separate Edit buttons. Preserve keyboard access and visible focus.
 - [ ] Replace the local test outbox with real email delivery and verification. Clean up expired demo messages.
 - [ ] Evaluate linking Google sign-in to an existing profile with explicit proof of account control.
 - [ ] Plan shared HTTPS access from multiple devices.

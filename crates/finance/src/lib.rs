@@ -19,11 +19,42 @@ pub enum ValuationMethod {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Instrument {
+    #[serde(default)]
+    pub origin: InstrumentOrigin,
     pub ticker: String,
     pub name: String,
     pub currency: Currency,
     pub class: String,
     pub method: ValuationMethod,
+}
+
+/// Quote and position keys are distinct from symbols for new instruments.
+/// Legacy fixtures use their original ticker as the key.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "source", rename_all = "snake_case")]
+pub enum InstrumentOrigin {
+    #[default]
+    Fixture,
+    Catalogue {
+        id: String,
+        exchange: String,
+        alias: String,
+        security_type: String,
+    },
+    Custom {
+        id: String,
+        exchange: String,
+        security_type: String,
+    },
+}
+
+impl Instrument {
+    pub fn id(&self) -> &str {
+        match &self.origin {
+            InstrumentOrigin::Fixture => &self.ticker,
+            InstrumentOrigin::Catalogue { id, .. } | InstrumentOrigin::Custom { id, .. } => id,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -183,11 +214,7 @@ pub fn value_portfolio(
     if holdings.observed_on > cutoff {
         return Err(ValuationError::FutureHoldings);
     }
-    let instruments: BTreeMap<_, _> = portfolio
-        .instruments
-        .iter()
-        .map(|i| (i.ticker.as_str(), i))
-        .collect();
+    let instruments: BTreeMap<_, _> = portfolio.instruments.iter().map(|i| (i.id(), i)).collect();
     let accounts: BTreeMap<_, _> = portfolio
         .accounts
         .iter()
@@ -216,17 +243,17 @@ pub fn value_portfolio(
         .clone();
         let price = match instrument.method {
             ValuationMethod::FaceValue => Some(PriceObservation {
-                id: format!("face:{}", instrument.ticker),
-                ticker: instrument.ticker.clone(),
+                id: format!("face:{}", instrument.id()),
+                ticker: instrument.id().into(),
                 currency: instrument.currency,
                 observed_on: holdings.observed_on,
                 source: "Face value".into(),
                 price: Decimal::ONE,
             }),
             ValuationMethod::Quote => market
-                .price_at(&instrument.ticker, instrument.currency, cutoff)
+                .price_at(instrument.id(), instrument.currency, cutoff)
                 .filter(|q| {
-                    q.ticker == instrument.ticker
+                    q.ticker == instrument.id()
                         && q.currency == instrument.currency
                         && q.observed_on <= cutoff
                         && q.price > Decimal::ZERO
@@ -287,7 +314,7 @@ pub fn value_portfolio(
             class: group_by(&output, |p| (&p.instrument.class, &p.instrument.class))?,
             account: group_by(&output, |p| (&p.account.id, &p.account.name))?,
             provider: group_by(&output, |p| (&p.account.provider, &p.account.provider))?,
-            instrument: group_by(&output, |p| (&p.instrument.ticker, &p.instrument.ticker))?,
+            instrument: group_by(&output, |p| (p.instrument.id(), &p.instrument.ticker))?,
             currency: group_by(&output, |p| {
                 let code = match p.instrument.currency {
                     Currency::CAD => "CAD",
@@ -332,6 +359,7 @@ mod tests {
                 provider: "Fixture".into(),
             }],
             instruments: vec![Instrument {
+                origin: InstrumentOrigin::Fixture,
                 ticker: "cash".into(),
                 name: "Cash".into(),
                 currency: Currency::CAD,

@@ -4,13 +4,49 @@ export type Account = {
   provider: string;
 };
 
+type Origin =
+  | { source: "fixture" }
+  | {
+      source: "catalogue";
+      id: string;
+      exchange: string;
+      alias: string;
+      security_type: string;
+    }
+  | { source: "custom"; id: string; exchange: string; security_type: string };
+
 export type Instrument = {
+  origin: Origin;
   ticker: string;
   name: string;
   currency: string;
   class: string;
   method: "face_value" | "quote";
 };
+
+export function instrumentId(i: Instrument) {
+  return i.origin.source === "fixture" ? i.ticker : i.origin.id;
+}
+
+export function provenance(i: Instrument) {
+  const origin = i.origin;
+  if (origin.source === "fixture") return "Demo";
+  if (origin.source === "custom")
+    return origin.exchange ? "Custom · " + origin.exchange : "Custom";
+  return origin.exchange;
+}
+
+export type Choice =
+  | { source: "existing"; id: string }
+  | { source: "catalogue"; exchange: string; alias: string }
+  | {
+      source: "custom";
+      symbol: string;
+      name: string;
+      exchange: string;
+      currency: string;
+      security_type: string;
+    };
 
 type Portfolio = {
   accounts: Account[];
@@ -50,11 +86,19 @@ export type Inventory = {
   revision: number;
   dates: string[];
   portfolio: Portfolio;
+  custom: Instrument[];
   positions: Position[];
 };
 
 export type Action =
   | { action: "copy"; date: string }
   | { action: "add_account"; name: string; provider: string }
-  | ({ action: "set" } & Holding)
+  | {
+      action: "holding";
+      account_id: string;
+      selection: Choice;
+      quantity: string;
+      price?: string;
+      editing: boolean;
+    }
   | { action: "remove"; account_id: string; ticker: string };

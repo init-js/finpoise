@@ -7,12 +7,15 @@ use axum::{
     Extension, Json, Router,
 };
 use finpoise_brokerage::{FixtureProvider, HoldingsProvider};
+use finpoise_finance::Instrument;
+use finpoise_market::catalogue::Catalogue;
 use finpoise_web::{
     demo,
-    inventory::{Edit, View},
+    inventory::{listed, Action, Edit, Selection as InstrumentSelection, View},
     storage::{Error, Store},
 };
 use serde::Deserialize;
+use std::path::PathBuf;
 use std::sync::Arc;
 use tower_http::services::{ServeDir, ServeFile};
 
@@ -53,11 +56,77 @@ async fn valuation(
         .map_err(storage_error)
 }
 
+#[derive(Clone)]
+struct MarketPath(PathBuf);
+
+#[derive(Deserialize)]
+struct Search {
+    query: String,
+}
+
+type ApiError = (StatusCode, String);
+
+impl MarketPath {
+    async fn read<T: Send + 'static>(
+        &self,
+        operation: impl FnOnce(Catalogue) -> finpoise_market::catalogue::Result<T> + Send + 'static,
+    ) -> Result<T, ApiError> {
+        let path = self.0.clone();
+        let unavailable = || {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Local catalogue unavailable".into(),
+            )
+        };
+        tokio::task::spawn_blocking(move || operation(Catalogue::read(&path)?))
+            .await
+            .map_err(|_| unavailable())?
+            .map_err(|_| unavailable())
+    }
+}
+
+fn invalid_listing() -> ApiError {
+    (
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "Listing unavailable. Search again.".into(),
+    )
+}
+
+async fn instruments(
+    Extension(path): Extension<MarketPath>,
+    Json(Search { query }): Json<Search>,
+) -> Result<Json<Vec<Instrument>>, ApiError> {
+    if query.trim().is_empty() || query.len() > 256 {
+        return Err((StatusCode::BAD_REQUEST, "Invalid instrument search".into()));
+    }
+    let rows = path
+        .read(move |db| db.search(&query, None, None, 24))
+        .await?;
+    let items = rows
+        .into_iter()
+        .map(listed)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| invalid_listing())?;
+    Ok(Json(items))
+}
+
 async fn edit(
     State(data): State<Shared>,
     Extension(id): Extension<Uuid>,
-    Json(change): Json<Edit>,
+    Extension(path): Extension<MarketPath>,
+    Json(mut change): Json<Edit>,
 ) -> Response {
+    if let Action::Holding { selection, .. } = &mut change.action {
+        if let InstrumentSelection::Catalogue { exchange, alias } = selection {
+            let (exchange, alias) = (exchange.clone(), alias.clone());
+            let listing = path
+                .read(move |db| db.active_listing(&exchange, &alias))
+                .await?
+                .ok_or_else(invalid_listing)?;
+            let item = listed(listing).map_err(|_| invalid_listing())?;
+            *selection = InstrumentSelection::Resolved(item);
+        }
+    }
     data.edit(id, change).await.map(Json).map_err(storage_error)
 }
 
@@ -121,8 +190,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let inventory = Store::open(profiles, key_path, seed).await?;
     // Serve the app shell only for known browser routes. Unknown API and asset
     // requests must still return 404.
+    let market = std::env::var_os("XDG_STATE_HOME")
+        .filter(|v| !v.is_empty())
+        .map(|p| PathBuf::from(p).join("finpoise"))
+        .unwrap_or(dir)
+        .join("market.sqlite3");
     let mut app = Router::new()
+        .route("/api/instruments", axum::routing::post(instruments))
         .route("/api/valuation", get(valuation).post(edit))
+        .layer(Extension(MarketPath(market)))
         .with_state(Arc::new(inventory))
         .route_layer(axum::middleware::from_fn_with_state(
             (browser, sessions.clone()),
@@ -183,9 +259,14 @@ mod tests {
             "index":0,"revision":0,"action":"add_account","name":"Synthetic savings"
         }))
         .unwrap();
-        let _ = edit(State(data.clone()), Extension(first), Json(change))
-            .await
-            .unwrap();
+        let _ = edit(
+            State(data.clone()),
+            Extension(first),
+            Extension(MarketPath(PathBuf::new())),
+            Json(change),
+        )
+        .await
+        .unwrap();
         for (id, expected) in [(second, 0), (first, 1)] {
             let Json(view) = valuation(
                 State(data.clone()),

@@ -1,4 +1,7 @@
-//! In-memory market records. External acquisition adapters can be added independently.
+//! Market observations and a shared, offline-searchable listing catalogue.
+
+pub mod catalogue;
+
 use chrono::NaiveDate;
 use finpoise_finance::{Currency, MarketReader, PriceObservation, RateObservation};
 use rust_decimal::Decimal;

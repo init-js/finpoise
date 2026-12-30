@@ -186,3 +186,69 @@ async fn each_edit_uses_a_fresh_nonce_and_preserves_other_snapshots() {
     assert_eq!(latest.index, 1);
     assert_eq!(latest.portfolio.accounts.last().unwrap().name, PRIVATE);
 }
+
+#[tokio::test]
+async fn private_instruments_survive_restart_without_colliding_with_existing_tickers() {
+    use rust_decimal::Decimal;
+    use serde_json::json;
+    let root = tempfile::tempdir().unwrap();
+    let store = open(&root).await.unwrap();
+    let date = demo().unwrap().valuation_on;
+    store
+        .edit(
+            ALICE,
+            Edit {
+                index: 0,
+                revision: 0,
+                action: Action::Copy { date },
+            },
+        )
+        .await
+        .unwrap();
+    let create = |price: &str| {
+        serde_json::from_value::<Edit>(json!({
+        "index":0,"revision":1,"action":"holding","account_id":"a1","quantity":"2.5","price":price,
+        "selection":{"source":"custom","symbol":"DEMO-CA","name":PRIVATE,"currency":"CAD","exchange":"","security_type":"Private equity"}
+    })).unwrap()
+    };
+    assert!(store.edit(ALICE, create("-1")).await.is_err());
+    assert!(store.view(ALICE, None).await.unwrap().custom.is_empty());
+    let first = store.edit(ALICE, create("4")).await.unwrap();
+    assert_eq!(first.valuation.priced_total, Decimal::from(10010));
+    let id = first.custom[0].id().to_owned();
+    drop(store);
+    let store = open(&root).await.unwrap();
+    let latest = store.view(ALICE, None).await.unwrap();
+    assert_eq!(latest.custom[0].id(), id);
+    assert_eq!(latest.valuation.priced_total, Decimal::from(10000));
+    assert!(store.view(BOB, None).await.unwrap().custom.is_empty());
+    let reuse = |index, revision, account: &str, price: Option<&str>| {
+        serde_json::from_value::<Edit>(json!({
+        "index":index,"revision":revision,"action":"holding","account_id":account,"quantity":"1","price":price,
+        "selection":{"source":"existing","id":id}
+    })).unwrap()
+    };
+    assert!(store.edit(BOB, reuse(0, 0, "a1", None)).await.is_err());
+    let updated = store
+        .edit(ALICE, reuse(1, 2, "a1", Some("7.50")))
+        .await
+        .unwrap();
+    assert_eq!(updated.valuation.priced_total, Decimal::new(100075, 1));
+    assert!(store.edit(ALICE, reuse(1, 3, "a1", None)).await.is_err());
+    let shared = store.edit(ALICE, reuse(1, 3, "a2", None)).await.unwrap();
+    assert_eq!(shared.valuation.priced_total, Decimal::from(10015));
+    assert_eq!(
+        store.view(ALICE, Some(0)).await.unwrap().valuation,
+        first.valuation
+    );
+    let disk = fs::read(root.path().join("portfolio.sqlite3")).unwrap();
+    assert!(!disk.windows(PRIVATE.len()).any(|w| w == PRIVATE.as_bytes()));
+    database(&root)
+        .execute(
+            "UPDATE instruments SET ciphertext=zeroblob(length(ciphertext))",
+            [],
+        )
+        .unwrap();
+    assert!(store.view(ALICE, None).await.is_err());
+    assert!(store.view(BOB, None).await.is_ok());
+}

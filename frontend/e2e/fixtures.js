@@ -1,11 +1,44 @@
 import { test as base } from "@playwright/test";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { DatabaseSync } from "node:sqlite";
+import { mkdtemp, rm, mkdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { build } from "vite";
+
+// Use the same SQL schema as the CLI without touching the developer's catalogue.
+async function seedCatalogue(root) {
+  const dir = join(root, ".local/state/finpoise");
+  await mkdir(dir, { recursive: true });
+  const sql = async (name) =>
+    readFile(join("..", "crates/market/src/catalogue", name + ".sql"), "utf8");
+  const db = new DatabaseSync(join(dir, "market.sqlite3"));
+  try {
+    db.exec("ATTACH DATABASE ':memory:' AS cache");
+    db.exec(await sql("schema"));
+    const add = db.prepare(await sql("upsert"));
+    for (const [symbol, alias, exchange, currency] of [
+      ["DEMO", "DEMO.TO", "TSX", "CAD"],
+      ["DEMO.U", "DEMO-U.TO", "TSX", "USD"],
+      ["DEMO", "DEMO.US", "NYSE", "USD"],
+    ]) {
+      add.run(
+        exchange === "TSX" ? "TO" : "US",
+        exchange,
+        symbol,
+        alias,
+        "Synthetic Currency Fund",
+        currency,
+        "ETF",
+        null,
+      );
+    }
+  } finally {
+    db.close();
+  }
+}
 
 function buildServer() {
   const output = execFileSync(
@@ -30,7 +63,12 @@ function buildServer() {
 }
 
 async function startServer(binary, root, children, uiPort) {
-  const env = { ...process.env, HOME: root, FINPOISE_PORT: "0" };
+  const env = {
+    ...process.env,
+    HOME: root,
+    XDG_STATE_HOME: join(root, ".local/state"),
+    FINPOISE_PORT: "0",
+  };
   // Never inherit a developer's profile path or expiry overrides.
   for (const name of Object.keys(env))
     if (name.startsWith("FINPOISE_") && name !== "FINPOISE_PORT")
@@ -67,6 +105,7 @@ export const test = base.extend({
           logLevel: "error",
           build: { outDir: join(root, "frontend/dist") },
         });
+        await seedCatalogue(root);
         const primary = await startServer(binary, root, children);
         const secondary = await startServer(
           binary,

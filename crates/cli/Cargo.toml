@@ -1,0 +1,15 @@
+[package]
+name = "finpoise-cli"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+finpoise-market.workspace = true
+chrono.workspace = true
+clap = { version = "4", features = ["derive"] }
+serde.workspace = true
+toml = "0.9"
+ureq = "3"
+
+[dev-dependencies]
+tempfile = "3"

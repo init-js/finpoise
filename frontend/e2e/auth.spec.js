@@ -354,3 +354,85 @@ test("snapshot links survive registration, reload, history and passkey sign-in",
     expect((await request.get(url(path))).status()).toBe(404);
   }
 });
+
+test("holding picker resolves listings, keyboard selection and private symbols independently", async ({
+  page,
+  app,
+  authenticator,
+  request,
+}) => {
+  const anonymous = await request.post(app.primary + "/api/instruments", {
+    data: { query: "DEMO" },
+  });
+  expect([401, 403]).toContain(anonymous.status());
+  await authenticator();
+  await page.goto(app.primary);
+  await register(page, app, "picker@example.test");
+  await addAccount(page, "Picker account");
+  const account = page
+    .getByRole("article")
+    .filter({ hasText: "Picker account" });
+  const add = () =>
+    account.getByRole("button", { name: "Add holding" }).click();
+  const field = page.getByRole("combobox", { name: "Instrument" });
+  const dialog = page.getByRole("dialog");
+  async function save(qty, price) {
+    await dialog.getByLabel("Quantity").fill(qty);
+    await dialog.getByLabel(/Unit price/).fill(price);
+    await click(page, "Save");
+    await expect(dialog).not.toBeVisible();
+  }
+  await add();
+  await field.fill("demo-u.to");
+  await expect(
+    page.getByRole("option", { name: /DEMO.U TSX · USD/ }),
+  ).toBeVisible();
+  await field.press("ArrowDown");
+  await field.press("Enter");
+  await save("2.5", "");
+  await add();
+  await field.fill("demo");
+  await expect(page.getByRole("option", { name: /DEMO NYSE/ })).toBeVisible();
+  const held = page.getByRole("option", { name: /DEMO.U TSX/ });
+  await expect(held).toContainText("Already held · 2.5 units · Edit");
+  await held.click();
+  await expect(dialog).toHaveAccessibleName("Edit holding");
+  await expect(dialog.getByLabel("Quantity")).toHaveValue("2.5");
+  await save("2.5", "10");
+  await expect(account.getByText("Synthetic Currency Fund")).toHaveCount(1);
+  await add();
+  await field.fill("demo");
+  await page.getByRole("option", { name: /DEMO TSX/ }).click();
+  await save("4", "9");
+  await add();
+  await field.fill("DEMO");
+  await dialog.getByRole("button", { name: /Create custom/ }).click();
+  await page.getByLabel("Instrument name").fill("Private fixture");
+  await page.getByLabel("Security type").fill("Private equity");
+  await save("2", "100");
+  await page.reload();
+  await expect(account.getByText("Private fixture")).toBeVisible();
+  await expect(account.getByText("Custom")).toBeVisible();
+  await click(page, "Overview");
+  await expect(page.getByText(/10,271.00/).first()).toBeVisible();
+  await click(page, "Inventory");
+  await page.getByRole("button", { name: "Add holding" }).first().click();
+  await field.fill("private fixture");
+  await page.getByRole("option", { name: /DEMO Custom/ }).click();
+  await save("1", "");
+  await expect(page.getByText("Private fixture")).toHaveCount(2);
+  await page.route("**/api/instruments", (route) =>
+    route.fulfill({ status: 503 }),
+  );
+  await add();
+  await field.fill("Canadian cash");
+  await expect(dialog.getByRole("status")).toContainText("unavailable");
+  await dialog.getByRole("option", { name: /Canadian cash/ }).click();
+  await dialog.getByLabel("Balance (CAD)").fill("25");
+  await click(page, "Save");
+  await expect(account.getByText("Canadian cash")).toBeVisible();
+  await account.getByRole("button", { name: /Edit Canadian cash/ }).click();
+  await click(page, "Remove");
+  await click(page, "Confirm removal");
+  await expect(account.getByText("Canadian cash")).toHaveCount(0);
+});

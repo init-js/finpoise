@@ -1,8 +1,8 @@
 # Finpoise — synthetic first slice
 
-**Status: localhost-only synthetic dashboard.** No real financial data, brokerage credentials or live market connections are involved.
+**Status: localhost-only synthetic dashboard.** Use synthetic portfolio data only. The holding picker can search public symbols from a local catalogue. The dashboard does not contact a brokerage or market data provider.
 
-The workspace contains four crates: finance (pure valuation), market (observation lookup), brokerage (replaceable holdings provider), web (Axum composition root and API). The planner and general infrastructure crates are deferred until needed.
+The workspace contains five application crates and a Rust spacing tool. The application crates are finance (pure valuation), market (observation lookup), brokerage (replaceable holdings provider), web (Axum composition root and API) and cli (catalogue maintenance). The planner and general infrastructure crates are deferred until needed.
 
 See the [roadmap](ROADMAP.md) for upcoming work, open decisions and completed features.
 
@@ -22,6 +22,38 @@ cargo run -p finpoise-web
 
 Open http://localhost:3000 in a current browser with WebAuthn JSON support. For frontend development, run `FINPOISE_UI_PORT=5173 cargo run -p finpoise-web` and `cd frontend && npm run dev` in separate terminals. Open http://localhost:5173. Vite proxies API calls to Rust. This prototype serves built UI assets from `frontend/dist`, not embedded in the binary yet.
 
+## Local symbol catalogue
+
+The maintenance CLI uses a separate EODHD listing catalogue. The dashboard reads public listing metadata from the local database. It uses synthetic holdings, prices and FX rates. Build the CLI at the repository root with `cargo build -p finpoise-cli`.
+
+These commands work offline and never load the API key.
+
+```sh
+target/debug/finpoise-cli symbols status
+target/debug/finpoise-cli symbols search DLR
+target/debug/finpoise-cli symbols search DLR.U
+target/debug/finpoise-cli symbols search "Royal Bank" --exchange TSX --currency CAD --limit 5
+target/debug/finpoise-cli symbols rebuild
+```
+
+Search matches symbol prefixes, provider aliases, exact ISINs when available and substrings of names. Exact symbols rank first, with Canadian listings first among ties. The display symbol uses Canadian conventions such as `DLR.U` and `REI.UN`. These are derived from provider codes and may need exceptions. The EODHD column preserves the provider alias. Listings retain their local IDs across rebuilds for the same venue and provider code. Ticker reuse and symbol changes require separate reconciliation.
+
+### First download and updates
+
+Only `--re-fetch` contacts EODHD. Put the API key in the `api_key` field under `[eodhd]` in `~/.config/finpoise/secrets.toml`. Use mode 0600. Keep this file and downloaded responses outside the repository.
+
+```sh
+# Three requests for all five venues
+target/debug/finpoise-cli symbols rebuild --re-fetch
+
+# One request for a single directory
+target/debug/finpoise-cli symbols rebuild --re-fetch --exchange TSX
+```
+
+Rebuild accepts `TSX`, `TSXV` or `US`. The US directory covers NYSE, Nasdaq and NYSE Arca together. Search accepts those venues separately. If only one directory has been downloaded, specify it when replaying the cache. No automatic retries or background downloads occur.
+
+The catalogue lives in `~/.local/state/finpoise/market.sqlite3`. The cache at `~/.cache/finpoise/eodhd/responses.sqlite3` stores one gzipped JSON response per directory. XDG config, state and cache paths are honored. The CLI needs no user profiles or portfolio keys. Keep both databases on local disk. A single SQLite transaction covers both. Invalid or missing responses, an empty venue or a drop of more than 10% in active listings for one venue abort the entire rebuild. Listings absent from an accepted feed become inactive and remain in the database. Status distinguishes acquisition time from the latest rebuild.
+
 ## Formatting
 
 From the repository root, run `make format` to apply rustfmt across the Rust workspace and Prettier across the frontend, including TypeScript and Svelte. The Rust spacing tool adds blank lines between definitions and methods while keeping imports grouped. Run `make format-check` to check formatting without writing source files. Plain `cargo fmt` and rust-analyzer format-on-save use rustfmt alone.
@@ -32,7 +64,7 @@ These commands require Make, Cargo with rustfmt, Node.js and npm. Run `npm ci --
 
 ## Browser regression tests
 
-With stable Cargo and a current Node.js LTS on your PATH, run from the repository root:
+With stable Cargo and Node.js 24 LTS (including `node:sqlite` for the synthetic test catalogue) on your PATH, run from the repository root:
 
 ```bash
 cd frontend
@@ -109,9 +141,13 @@ Snapshot numbers match the selector and belong to the signed-in user. Selecting 
 
 ## Inventory editor
 
-Open **Inventory** to add an account, then add holdings from the synthetic instrument list. Manual entry works for any account, including an unconnected brokerage. The institution is optional. For an account receivable, add the private receivable instrument and enter its outstanding CAD balance. Edit the quantity or balance to update the valuation, or remove the holding.
+Open **Inventory** and choose **Add holding** on an account. Type a symbol, provider alias or name. Pick a result with the mouse or Arrow keys and Enter. The authenticated search endpoint reads the local catalogue without using any API credits. Exchange and currency distinguish the listings. Instruments already held in this account can be edited instead.
 
-**New snapshot** copies all accounts and holdings from the latest snapshot. Choose the same date or a later one. The snapshot number distinguishes multiple samples on a single day. The selector opens any snapshot for independent editing. Reloading opens the latest. Only the initial fixture's applicable prices and FX are available, so copies retain their original market inputs and observation dates.
+**Create custom instrument** is always available, even for a matching ticker. Give it a symbol, name, currency, security type and optional exchange. The server encrypts the private registry alongside your snapshots. Other users cannot search your custom definitions. Saved instruments, cash and receivables remain available when the catalogue is offline.
+
+For a catalogue or custom instrument, enter a synthetic quantity and optionally a positive unit price in the instrument's currency. A manual quote uses the snapshot date and applies to all accounts holding that instrument in that snapshot. Leave the price blank to retain an existing quote or mark a new holding unpriced. The valuation excludes unpriced amounts and flags the incomplete total. Currency conversion uses the synthetic FX observations.
+
+**New snapshot** copies all accounts and holdings from the latest snapshot. Choose the same date or a later one. The snapshot number distinguishes multiple samples on a single day. The selector opens any snapshot for independent editing. Numbered links preserve the selected snapshot. Copies retain their original market inputs and observation dates.
 
 Each profile starts with the synthetic fixture. Edits survive restarts and are shared across workers. Refresh before retrying a stale edit. Use synthetic values only. To run on a different port, use `FINPOISE_PORT=3301 cargo run -p finpoise-web`.
 

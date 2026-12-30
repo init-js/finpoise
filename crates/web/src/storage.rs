@@ -1,4 +1,4 @@
-//! Owner-scoped encrypted inventory. Only the index and one document are read per request.
+//! Owner-scoped encrypted inventory. Read the index, private instrument registry and one snapshot per request.
 mod crypto;
 mod sqlite;
 
@@ -8,6 +8,7 @@ use crate::{
 };
 use chrono::NaiveDate;
 use crypto::{Blob, EncryptionAlgorithm, KeyProvider, LocalKey};
+use finpoise_finance::Instrument;
 use finpoise_market::ObservationBook;
 use serde::{Deserialize, Serialize};
 use sqlite::Sqlite;
@@ -62,6 +63,7 @@ struct Document {
 }
 
 struct Row {
+    registry_update: Option<Blob>,
     header: Header,
     blob: Blob,
 }
@@ -70,6 +72,7 @@ struct Loaded {
     dates: Vec<NaiveDate>,
     revision: u64,
     wrapped: Blob,
+    registry: Option<Blob>,
     row: Row,
 }
 
@@ -192,9 +195,18 @@ impl<R: Records, K: KeyProvider> Encrypted<'_, R, K> {
             mut dates,
             revision,
             wrapped,
-            row: Row { mut header, blob },
+            registry,
+            row: Row {
+                mut header, blob, ..
+            },
         } = loaded;
         let key = self.keys.unwrap_key(&owner, &header.key_id, &wrapped)?;
+        let registry_aad =
+            serde_json::to_vec(&("finpoise/instruments/v1", &owner, &header.key_id))?;
+        let custom: Vec<Instrument> = match registry {
+            Some(record) => serde_json::from_slice(&crypto::open(&key, &registry_aad, &record)?)?,
+            None => vec![],
+        };
         let plain = crypto::open(&key, &serde_json::to_vec(&header)?, &blob)?;
         let doc: Document = serde_json::from_slice(&plain)?;
         if doc.version != 1
@@ -206,7 +218,9 @@ impl<R: Records, K: KeyProvider> Encrypted<'_, R, K> {
         {
             return Err(Error::Invalid);
         }
-        let mut inventory = Inventory::from_snapshot(doc.snapshot, doc.market, revision as u32);
+        let custom_count = custom.len();
+        let mut inventory =
+            Inventory::from_snapshot(doc.snapshot, doc.market, revision as u32, custom);
         let mut view = if let Some(mut edit) = edit {
             if revision + 1 >= REVISION_LIMIT {
                 return Err(Error::Invalid);
@@ -226,7 +240,11 @@ impl<R: Records, K: KeyProvider> Encrypted<'_, R, K> {
                 dates.push(header.date);
             }
             header.revision = result.revision;
-            let row = encode(header, &key, inventory, result.index)?;
+            let mut row = encode(header, &key, inventory, result.index)?;
+            if result.custom.len() != custom_count {
+                let bytes = Zeroizing::new(serde_json::to_vec(&result.custom)?);
+                row.registry_update = Some(crypto::seal(&key, &registry_aad, &bytes)?);
+            }
             result.index = row.header.index;
             self.records.save(row, None).await?;
 
@@ -250,5 +268,9 @@ fn encode(header: Header, key: &crypto::Key, inventory: Inventory, index: usize)
     };
     let plain = Zeroizing::new(serde_json::to_vec(&doc)?);
     let blob = crypto::seal(key, &serde_json::to_vec(&header)?, &plain)?;
-    Ok(Row { header, blob })
+    Ok(Row {
+        header,
+        blob,
+        registry_update: None,
+    })
 }

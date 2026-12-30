@@ -32,3 +32,8 @@ rustc-ice-*.txt
 # Local portfolio database and key material
 portfolio.sqlite3*
 portfolio.key*
+
+# Local symbol catalogue, private provider cache and credentials
+market.sqlite3*
+responses.sqlite3*
+secrets.toml

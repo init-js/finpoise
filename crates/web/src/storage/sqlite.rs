@@ -1,5 +1,5 @@
 use super::*;
-use rusqlite::{params, Connection, TransactionBehavior};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use std::{
     path::Path,
     sync::{Arc, Mutex},
@@ -35,6 +35,9 @@ impl Sqlite {
         CREATE TABLE IF NOT EXISTS user_keys(
             owner TEXT PRIMARY KEY, key_id TEXT NOT NULL UNIQUE,
             nonce BLOB NOT NULL UNIQUE, wrapped BLOB NOT NULL);
+        CREATE TABLE IF NOT EXISTS instruments(
+            owner TEXT PRIMARY KEY REFERENCES user_keys(owner),
+            nonce BLOB NOT NULL, ciphertext BLOB NOT NULL);
         CREATE TABLE IF NOT EXISTS snapshots(
             owner TEXT NOT NULL REFERENCES user_keys(owner),
             idx INTEGER NOT NULL, header TEXT NOT NULL,
@@ -178,11 +181,28 @@ impl Records for Sqlite {
                     ))
                 },
             )?;
+            let registry = db
+                .query_row(
+                    "SELECT nonce,ciphertext FROM instruments WHERE owner=?",
+                    [&owner],
+                    |r| {
+                        Ok(Blob {
+                            nonce: r.get(0)?,
+                            ciphertext: r.get(1)?,
+                        })
+                    },
+                )
+                .optional()?;
             Ok(Some(Loaded {
+                registry,
                 dates,
                 revision,
                 wrapped,
-                row: Row { header, blob },
+                row: Row {
+                    header,
+                    blob,
+                    registry_update: None,
+                },
             }))
         })
         .await
@@ -208,6 +228,13 @@ fn write_row(db: &Connection, row: Row, initial_key: Option<Blob>) -> Result<()>
         if previous.map(u64::from) != h.revision.checked_sub(1) {
             return Err(Error::Conflict);
         }
+    }
+    if let Some(registry) = row.registry_update {
+        db.execute(
+            "INSERT INTO instruments VALUES(?,?,?)
+            ON CONFLICT(owner) DO UPDATE SET nonce=excluded.nonce,ciphertext=excluded.ciphertext",
+            params![h.owner, registry.nonce, registry.ciphertext],
+        )?;
     }
     let sql = "INSERT INTO snapshots VALUES(?,?,?,?,?)
         ON CONFLICT(owner,idx) DO UPDATE SET header=excluded.header,

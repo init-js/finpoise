@@ -1,0 +1,6 @@
+[
+  {"Code":"DEMO","Name":"Synthetic Currency Fund","Country":"Canada","Currency":"CAD","Exchange":"TO","Type":"ETF","Isin":null},
+  {"Code":"DEMO-U","Name":"Synthetic Currency Fund","Country":"Canada","Currency":"USD","Exchange":"TO","Type":"ETF"},
+  {"Code":"TEST-UN","Name":"Synthetic Realty Trust","Country":"Canada","Currency":"CAD","Exchange":"TO","Type":"Common Stock"},
+  {"Code":"TEST-PA","Name":"Synthetic Preferred","Country":"Canada","Currency":"CAD","Exchange":"TO","Type":"Preferred Stock"}
+]

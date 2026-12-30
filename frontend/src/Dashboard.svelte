@@ -3,6 +3,7 @@
 
   import { portfolioPath } from "./routes";
   import { authorized } from "./session";
+  import { instrumentId, provenance } from "./inventory";
   import Editor from "./Editor.svelte";
   import type { Inventory, Action } from "./inventory";
 
@@ -58,7 +59,20 @@
   let editor = $state<Editor>();
   const palette = ["#416b60", "#a6b9a6", "#c5a381", "#808fbd", "#d5d9d2"];
   let dimension = $state<Dimension>("class");
-  let groups = $derived(data?.breakdowns[dimension] ?? []);
+  let groups = $derived.by(() => {
+    if (!data) return [];
+    const groups = data.breakdowns[dimension];
+    if (dimension !== "instrument") return groups;
+    const instruments = new Map(
+      data.portfolio.instruments.map((i) => [instrumentId(i), i]),
+    );
+    return groups.map((group) => {
+      const item = instruments.get(group.id);
+      return item && item.origin.source !== "fixture"
+        ? { ...group, label: group.label + " · " + provenance(item) }
+        : group;
+    });
+  });
   const money = (v: string | number, currency = "CAD") =>
     new Intl.NumberFormat("en-CA", { style: "currency", currency }).format(
       Number(v),
@@ -245,8 +259,8 @@
               {#each shown as p}<tr
                   ><td
                     ><strong>{p.instrument.name}</strong><small
-                      >{p.position.ticker} · {p.account.name} · {p.account
-                        .provider}</small
+                      >{p.instrument.ticker} · {provenance(p.instrument)} · {p
+                        .account.name} · {p.account.provider}</small
                     ></td
                   ><td class="number">{p.position.quantity}</td><td
                     class="number"
